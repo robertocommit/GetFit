@@ -11,7 +11,9 @@
   import { exerciseSuggestion } from '$lib/progression';
   import type { ActivityLog, ActivityType, Exercise, Session, SetLog, SkipReason, WorkoutType } from '$lib/types';
 
-  const allGuides = { ...exerciseGuides, ...cervicalGuides };
+  import { footBlockSession, footBlockVersion, footBlockWeek, footGuides } from '$lib/foot-block';
+
+  const allGuides = { ...exerciseGuides, ...cervicalGuides, ...footGuides };
 
   let { data, initialWorkoutDate = null } = $props<{ data: any; initialWorkoutDate?: string | null }>();
   type ContributionStatus = 'outside' | 'rest' | 'completed' | 'partial' | 'missed' | 'skipped' | 'scheduled';
@@ -455,6 +457,11 @@
     return exerciseSuggestion(exercise, previousSession?.logs[exercise.id] ?? [], gapDays >= 10, prescribedWeight);
   }
 
+  function workoutDetails(date: string, type: WorkoutType, session?: Session | null) {
+    return (session ? session.trainingContext?.version === footBlockVersion : footBlockWeek(date) !== null)
+      ? footBlockSession(type) : workouts[type];
+  }
+
   function openWorkout(date: string, type: WorkoutType, updateUrl = true) {
     exerciseMenu = null;
     pendingExclusion = null;
@@ -464,10 +471,13 @@
     }
     const existing = sessions[date];
     const logs: Record<string, SetLog[]> = {};
-    const draft = existing?.completedAt ? null : readDraft(date, type);
-    const context = existing ? existing.trainingContext ?? null : draft?.trainingContext ?? newTrainingContext(date,type);
+    const plannedContext = newTrainingContext(date, type);
+    const savedDraft = existing?.completedAt ? null : readDraft(date, type);
+    const draft = !existing && plannedContext?.version === footBlockVersion && savedDraft?.trainingContext?.version !== footBlockVersion
+      ? null : savedDraft;
+    const context = existing ? existing.trainingContext ?? null : draft?.trainingContext ?? plannedContext;
     const exercises = existing ? sessionExercises(existing) : context?.exercises ?? workouts[type].exercises;
-    if (!existing && !draft && context) {
+    if (!existing && !draft && context?.version === 'november-2026') {
       const priorContext = Object.values(sessions).filter(s=>s.date<date && s.completedAt && s.trainingContext).sort((a,b)=>b.date.localeCompare(a.date))[0]?.trainingContext;
       context.physioApproved = priorContext?.physioApproved ?? false;
       for (const exercise of exercises.filter(e=>e.resistanceType==='resistance_band')) {
@@ -479,7 +489,7 @@
       const saved = existing?.logs[exercise.id] ?? [];
       if (context) {
         const previousSession = previousExercise(Object.values(sessions),date,type,exercise.id);
-        logs[exercise.id] = saved.length ? saved.map(set=>({...set})) : seedLogs(exercise,previousSession?.logs[exercise.id]);
+        logs[exercise.id] = saved.length ? saved.map(set=>({...set})) : seedLogs(exercise, context.version === footBlockVersion ? undefined : previousSession?.logs[exercise.id]);
         continue;
       }
       const previous = latestLogs(exercise.id, date, type) ?? [];
@@ -996,7 +1006,7 @@
             <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl {complete ? 'bg-moss text-white' : 'bg-cream'}">
               {#if complete}<LockKeyhole size={19} />{:else}<span class="font-extrabold">{item.type}</span>{/if}
             </span>
-            <span class="min-w-0 flex-1"><span class="block capitalize font-bold">{formatDate(item.date, true)}</span><span class="mt-0.5 block truncate text-xs text-muted">{workouts[item.type].focus}</span><span class="mt-0.5 block text-[0.62rem] font-bold uppercase tracking-wider {complete ? 'text-moss' : skippedReason ? 'text-muted' : past ? 'text-amber-700' : 'text-muted'}">{complete ? 'Completata' : skippedReason ? `Saltata · ${skipReasonLabel(skippedReason)}` : past ? 'Da recuperare' : 'Prevista'}</span></span>
+            <span class="min-w-0 flex-1"><span class="block capitalize font-bold">{formatDate(item.date, true)}</span><span class="mt-0.5 block truncate text-xs text-muted">{workoutDetails(item.date, item.type, sessions[item.date]).focus}</span><span class="mt-0.5 block text-[0.62rem] font-bold uppercase tracking-wider {complete ? 'text-moss' : skippedReason ? 'text-muted' : past ? 'text-amber-700' : 'text-muted'}">{complete ? 'Completata' : skippedReason ? `Saltata · ${skipReasonLabel(skippedReason)}` : past ? 'Da recuperare' : 'Prevista'}</span></span>
             <ChevronRight size={19} class="text-muted" />
           </button>
         {/each}
@@ -1101,8 +1111,23 @@
       </header>
 
       <main class="px-5 pt-6">
-        <h1 class="text-4xl font-extrabold tracking-[-0.06em]">{workouts[activeSession.type].title}</h1>
-        <p class="mt-2 text-sm text-muted">{workouts[activeSession.type].focus}</p>
+        <h1 class="text-4xl font-extrabold tracking-[-0.06em]">{workoutDetails(activeSession.date, activeSession.type, activeSession).title}</h1>
+        <p class="mt-2 text-sm text-muted">{workoutDetails(activeSession.date, activeSession.type, activeSession).focus}</p>
+
+        {#if activeSession.trainingContext?.version === footBlockVersion}
+          {@const week = footBlockWeek(activeSession.date)}
+          <section class="card mt-5 space-y-3 p-5 text-sm leading-6">
+            <h2 class="font-bold">Piedi, caviglie e polpacci · settimana {week} di 2</h2>
+            <p class="text-muted"><strong class="text-ink">60–70 min indicativi.</strong> 8–10 min di camminata o cyclette facile, 8–10 min per i primi due esercizi di controllo, poi 35–40 min di lavoro muscolare con i recuperi indicati. Se ti senti bene, chiudi con 5–10 min di cardio facile.</p>
+            {#if week === 1}
+              <p class="text-muted"><strong class="text-ink">Trova il punto di partenza.</strong> Inizia al minimo o a corpo libero. Nelle serie allenanti tieni 3–4 ripetizioni in riserva. Annota carico, ripetizioni e cosa ti aiuta a tenere il piede stabile.</p>
+            {:else}
+              <p class="text-muted"><strong class="text-ink">Consolida l’appoggio.</strong> Se collo, piedi e polpacci hanno risposto bene anche il mattino dopo, riparti dal carico registrato e aggiungi 1–2 ripetizioni entro il range. Se eri già al limite alto, puoi provare il minimo incremento disponibile o una variante unilaterale assistita del calf raise. Cambia una sola cosa e lascia almeno 2–3 ripetizioni in riserva.</p>
+            {/if}
+            <p class="text-muted"><strong class="text-ink">Controlla il collo.</strong> Allenati con i pesi solo se il fastidio è lieve, stabile o in calo e il riscaldamento è ben tollerato. Se un esercizio aumenta il dolore al collo, interrompilo. Se il dolore resta aumentato, chiudi la seduta. Usa le note per segnare come ti senti prima e dopo. Registra la risposta del mattino seguente prima di chiudere la seduta oppure nelle note della successiva. Se peggiora o il dolore si irradia al braccio, contatta un medico. Debolezza nuova, difficoltà a camminare o perdita di coordinazione richiedono una valutazione urgente.</p>
+            <a class="inline-block font-semibold text-moss underline underline-offset-4" href="https://www.nhsinform.scot/illnesses-and-conditions/muscle-bone-and-joints/neck-and-back-problems-and-conditions/neck-problems" target="_blank" rel="noreferrer">Indicazioni sul dolore al collo · NHS inform</a>
+          </section>
+        {/if}
 
         {#if activeSession.completedAt}
           <section class="mt-6 flex items-center gap-3 rounded-[1.75rem] bg-ink p-5 text-white">
@@ -1161,6 +1186,7 @@
               {#if exerciseMode === 'strength' && !activeSession.trainingContext && !activeSession.completedAt && !activeSession.skippedReason}
                 <p class="px-5 pb-3 text-xs leading-5 text-moss">{suggestionFor(activeSession.type, exercise, activeSession.date).message}</p>
               {/if}
+              {#if activeSession.trainingContext?.version === footBlockVersion}<p class="px-5 pb-2 text-sm font-semibold text-moss">{exercise.sets} serie · {exercise.reps}</p>{/if}
               {#if exercise.note && exerciseMode !== 'cervical'}<p class="px-5 pb-3 text-xs leading-5 text-muted">{exercise.note}</p>{/if}
               {#if exerciseSkipped}<div class="mx-4 mb-3 flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800"><span>Escluso da questa seduta.</span><button type="button" class="min-h-11 px-2 underline underline-offset-4 disabled:opacity-40" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason)} onclick={() => toggleExerciseSkipped(exercise.id)}>Ripristina</button></div>{/if}
               <div class="border-t border-black/[0.05] p-4">
@@ -1168,7 +1194,8 @@
                   <CervicalExerciseControls {exercise} bind:logs={activeSession.logs[exercise.id]} disabled={Boolean(activeSession.completedAt || activeSession.skippedReason) || exerciseSkipped} onchange={() => queueAutoSave()} />
                 {:else if exerciseMode === 'strength'}
                   <p class="eyebrow mb-2">Uguale per tutte le serie</p>
-                  <div class="grid grid-cols-2 gap-2">
+                  <div class="grid {exercise.resistanceType === 'bodyweight' ? 'grid-cols-1' : 'grid-cols-2'} gap-2">
+                    {#if exercise.resistanceType !== 'bodyweight'}
                     <div class="rounded-2xl bg-cream p-2">
                       <span class="block text-center text-[0.62rem] font-bold uppercase tracking-wider text-muted">Peso · {exercise.unit}</span>
                       <div class="mt-1 flex items-center gap-1">
@@ -1177,6 +1204,7 @@
                         <button class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white disabled:opacity-35" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason) || exerciseSkipped} onclick={() => adjustAll(exercise.id, 'weight', exercise.unit.includes('mano') ? 1 : 2.5)} aria-label="Aumenta peso per tutte le serie"><Plus size={13} /></button>
                       </div>
                     </div>
+                    {/if}
                     <div class="rounded-2xl bg-cream p-2">
                       <span class="block text-center text-[0.62rem] font-bold uppercase tracking-wider text-muted">Ripetizioni</span>
                       <div class="mt-1 flex items-center gap-1">
@@ -1234,7 +1262,7 @@
 
         <section class="card mt-4 p-5">
           <h2 class="font-bold">Chiusura seduta</h2>
-          <p class="mt-1 text-xs leading-5 text-muted">Tutto facoltativo. Il tempo totale viene calcolato automaticamente se lo lasci vuoto. {workouts[activeSession.type].cardio}</p>
+          <p class="mt-1 text-xs leading-5 text-muted">Tutto facoltativo. Il tempo totale viene calcolato automaticamente se lo lasci vuoto. {workoutDetails(activeSession.date, activeSession.type, activeSession).cardio}</p>
           <div class="mt-4 grid grid-cols-2 gap-3">
             <label class="rounded-2xl bg-cream p-3"><span class="eyebrow">Tempo totale</span><span class="mt-1 flex items-center gap-1"><input class="w-full bg-transparent text-xl font-bold outline-none disabled:opacity-60" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason)} type="number" placeholder="Auto" value={activeSession.durationMinutes ?? ''} oninput={(event) => updateSessionNumber('durationMinutes', event)} /><span class="text-xs text-muted">min</span></span><span class="mt-1 block text-[0.65rem] text-muted">Intera seduta</span></label>
             <label class="rounded-2xl bg-cream p-3"><span class="eyebrow">Cardio extra</span><span class="mt-1 flex items-center gap-1"><input class="w-full bg-transparent text-xl font-bold outline-none disabled:opacity-60" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason)} type="number" placeholder="—" value={activeSession.cardioMinutes ?? ''} oninput={(event) => updateSessionNumber('cardioMinutes', event)} /><span class="text-xs text-muted">min</span></span><span class="mt-1 block text-[0.65rem] text-muted">Solo se svolto</span></label>

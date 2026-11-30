@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { footBlockVersion, footBlockWeek, footGuides } from '../src/lib/foot-block.ts';
+import { newTrainingContext, seedLogs, sessionExercises } from '../src/lib/november.ts';
+import { schedule } from '../src/lib/program.ts';
+import { validateSession } from '../src/lib/session-validation.ts';
+
+test('six scheduled workouts use the illustrated foot block only within its dates', () => {
+  const block = schedule('2026-08-25').filter(({ date, type }) => newTrainingContext(date, type)?.version === footBlockVersion);
+  assert.deepEqual(block.map(({ date }) => date), ['01', '03', '05', '08', '10', '12'].map(day => `2026-12-${day}`));
+  assert.deepEqual(block.map(({ date }) => footBlockWeek(date)), [1, 1, 1, 2, 2, 2]);
+  assert.equal(newTrainingContext('2026-12-01', 'B'), null);
+  assert.equal(newTrainingContext('2026-12-02', 'A'), null);
+
+  for (const { date, type } of block) {
+    for (const exercise of newTrainingContext(date, type).exercises) {
+      assert.ok(exercise.id.startsWith('feet-'));
+      assert.ok(seedLogs(exercise).every(log => log.weight === null && !log.completed));
+      const { image } = footGuides[exercise.id];
+      assert.equal(readFileSync(new URL('../static' + image, import.meta.url)).toString('ascii', 8, 12), 'WEBP');
+    }
+  }
+});
+
+test('foot block snapshots preserve the exercise list and accept completed and excluded sets', () => {
+  const date = '2026-12-05';
+  const type = 'C';
+  const trainingContext = newTrainingContext(date, type);
+  const logs = Object.fromEntries(trainingContext.exercises.map(exercise => [exercise.id, seedLogs(exercise)]));
+  const session = { date, type, logs, trainingContext };
+  assert.deepEqual(sessionExercises(session), trainingContext.exercises);
+  assert.equal(validateSession(session), null);
+  assert.ok(validateSession({ ...session, completed: true }));
+  for (const sets of Object.values(logs)) for (const set of sets) set.skipped = true;
+  logs['feet-straight'].forEach(set => {
+    set.skipped = false;
+    set.completed = true;
+  });
+  assert.equal(validateSession({ ...session, completed: true }), null);
+  assert.ok(validateSession({ ...session, trainingContext: { ...trainingContext, version: 'november-2026' } }));
+});

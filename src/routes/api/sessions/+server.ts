@@ -1,5 +1,6 @@
 import type { TrainingContext } from '$lib/types';
 import { validateSession } from '$lib/session-validation';
+import { footBlockVersion } from '$lib/foot-block';
 import { newTrainingContext } from '$lib/november';
 import { pool } from '$lib/server/db';
 import { json } from '@sveltejs/kit';
@@ -29,6 +30,11 @@ export async function PUT({ request }) {
       await client.query('COMMIT');
       return json({ ok: true, completedAt: existing.rows[0].completed_at, locked: true });
     }
+    const plannedContext = newTrainingContext(body.date, body.type);
+    if (!existing.rows[0] && plannedContext?.version === footBlockVersion && !body.trainingContext) {
+      await client.query('ROLLBACK');
+      return json({ error: 'Ricarica la seduta per aprire il blocco piedi e caviglie' }, { status: 409 });
+    }
     // Keep the initial snapshot immutable across future saves and stale clients.
     if (existing.rows[0]?.training_context && !body.trainingContext) {
       await client.query('ROLLBACK');
@@ -40,7 +46,7 @@ export async function PUT({ request }) {
     }
     if (body.trainingContext) {
       body.trainingContext.exercises = existing.rows[0]?.training_context?.exercises
-        ?? newTrainingContext(body.date, body.type)?.exercises;
+        ?? plannedContext?.exercises;
     }
     const validationError = validateSession(body);
     if (validationError) {

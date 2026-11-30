@@ -1,12 +1,12 @@
-import { cervicalIds, novemberExercises } from './november.ts';
-import type { Session, TrainingContext, WorkoutType } from './types';
+import { cervicalIds, newTrainingContext } from './november.ts';
+import type { Session, TrainingContext } from './types';
 const numberOrNull = (v: unknown, min: number, max = Infinity, integer = false) => v === null || v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max && (!integer || Number.isInteger(v)));
 export function validateSession(body: Session & {completed?: boolean}): string | null {
   if (!body.logs || typeof body.logs !== 'object' || Array.isArray(body.logs)) return 'Serie non valide';
   if (!numberOrNull(body.durationMinutes,0,10000,true) || !numberOrNull(body.cardioMinutes,0,10000,true)) return 'Durata non valida';
   const c = body.trainingContext;
   if (c) {
-    if (c.version !== 'november-2026' || !novemberExercises(body.date,body.type as WorkoutType) || !Array.isArray(c.exercises) || !c.decisions || typeof c.decisions !== 'object') return 'Versione del programma non valida';
+    if (c.version !== newTrainingContext(body.date, body.type)?.version || !Array.isArray(c.exercises) || !c.decisions || typeof c.decisions !== 'object') return 'Versione del programma non valida';
     if (['physioApproved','symptoms','delayedSymptoms'].some(k => typeof c[k as keyof TrainingContext] !== 'boolean')) return 'Conferme cervicali non valide';
     if (!numberOrNull(c.painBefore,0,10) || !numberOrNull(c.painAfter,0,10)) return 'Il dolore deve essere tra 0 e 10';
     if (Object.keys(body.logs).some(id => !c.exercises.some(e=>e.id===id))) return 'Esercizio non previsto nella scheda';

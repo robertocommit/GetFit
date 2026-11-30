@@ -1,4 +1,5 @@
-import { workouts } from './program.ts';
+import { footBlockExercises, footBlockVersion, footBlockWeek } from './foot-block.ts';
+import { parseLocalDate, workoutTypeForDate, workouts } from './program.ts';
 import type { Exercise, Session, SetLog, TrainingContext, WorkoutType } from './types';
 
 export const cervicalIds = ['band-neck-flexion', 'band-neck-extension', 'band-neck-lateral', 'band-neck-retraction', 'chin-nod'];
@@ -64,8 +65,9 @@ export function novemberExercises(date: string, type: WorkoutType): Exercise[] |
   return [...base,...ids.map(i => neck[i])];
 }
 export function newTrainingContext(date: string, type: WorkoutType): TrainingContext | null {
-  const exercises = novemberExercises(date,type);
-  return exercises ? {version:'november-2026',exercises,physioApproved:false,symptoms:false,delayedSymptoms:false,painBefore:null,painAfter:null,decisions:{}} : null;
+  const isFootBlock = footBlockWeek(date) !== null && workoutTypeForDate(parseLocalDate(date)) === type;
+  const exercises = isFootBlock ? footBlockExercises(type) : novemberExercises(date,type);
+  return exercises ? {version:isFootBlock ? footBlockVersion : 'november-2026',exercises,physioApproved:false,symptoms:false,delayedSymptoms:false,painBefore:null,painAfter:null,decisions:{}} : null;
 }
 // A previously registered session always retains its original exercise list and counts.
 export function sessionExercises(session: Session): Exercise[] {
