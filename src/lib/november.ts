@@ -66,7 +66,7 @@ export function novemberExercises(date: string, type: WorkoutType): Exercise[] |
 }
 export function newTrainingContext(date: string, type: WorkoutType): TrainingContext | null {
   const isFootBlock = footBlockWeek(date) !== null && workoutTypeForDate(parseLocalDate(date)) === type;
-  const exercises = isFootBlock ? footBlockExercises(type) : novemberExercises(date,type);
+  const exercises = isFootBlock ? footBlockExercises(date, type) : novemberExercises(date,type);
   return exercises ? {version:isFootBlock ? footBlockVersion : 'november-2026',exercises,physioApproved:false,symptoms:false,delayedSymptoms:false,painBefore:null,painAfter:null,decisions:{}} : null;
 }
 // A previously registered session always retains its original exercise list and counts.

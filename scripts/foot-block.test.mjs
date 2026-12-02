@@ -40,3 +40,20 @@ test('foot block snapshots preserve the exercise list and accept completed and e
   assert.equal(validateSession({ ...session, completed: true }), null);
   assert.ok(validateSession({ ...session, trainingContext: { ...trainingContext, version: 'november-2026' } }));
 });
+
+test('December 3 prioritizes calf raises and replaces static balance with a step-down', () => {
+  const { exercises } = newTrainingContext('2026-12-03', 'B');
+  assert.deepEqual(exercises.map(exercise => exercise.id), [
+    'feet-short', 'feet-step-down', 'feet-seated', 'feet-split',
+    'feet-extension', 'feet-curl', 'feet-row'
+  ]);
+  assert.equal(exercises[1].reps, '6 per lato');
+  assert.equal(seedLogs(exercises[1]).length, 2);
+  assert.equal(exercises[2].sets, 4);
+  assert.equal(exercises[2].reps, '10–15');
+  assert.match(exercises[5].note, /11–12 ripetizioni/);
+  assert.equal(exercises[5].startWeight, null);
+  const later = newTrainingContext('2026-12-10', 'B').exercises;
+  assert.ok(later.some(exercise => exercise.id === 'feet-balance'));
+  assert.equal(later.find(exercise => exercise.id === 'feet-seated').sets, 3);
+});

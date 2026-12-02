@@ -20,7 +20,7 @@ export function footBlockSession(type: WorkoutType) {
 
 function reps(id: string, name: string, sets: number, min: number, max: number, note: string, options: { perLeg?: boolean; bodyweight?: boolean } = {}): Exercise {
   return {
-    id: `feet-${id}`, name, sets, reps: `${min}–${max}${options.perLeg ? ' per lato' : ''}`,
+    id: `feet-${id}`, name, sets, reps: `${min === max ? min : `${min}–${max}`}${options.perLeg ? ' per lato' : ''}`,
     minReps: min, maxReps: max, startWeight: null, unit: 'kg', increment: null,
     ...(options.bodyweight ? { resistanceType: 'bodyweight' as const } : {}),
     note: options.perLeg ? `${note} Una serie comprende entrambi i lati. Registra le ripetizioni del lato più debole.` : note
@@ -34,6 +34,9 @@ const balance: Exercise = {
   minReps: 20, startWeight: null, unit: 'sec', increment: null, tracking: 'timed',
   note: 'Una tenuta comprende entrambi i lati. Registra i secondi del lato più debole. Recupera 30–45 sec.'
 };
+const stepDown = reps('step-down', 'Step-down assistito', 2, 6, 6, 'Scendi in 3 secondi. Parti dal lato meno stabile. Recupera 45–60 sec dopo entrambi i lati.', { perLeg: true, bodyweight: true });
+export const footBlockStepDownId = stepDown.id;
+
 const press = reps('press', 'Leg press · appoggio stabile', 4, 10, 15, 'Recupera 2 min. Prima fai due serie di avvicinamento leggere. Usa il carico di oggi e guarda se piedi e bacino restano stabili.');
 const straight = reps('straight', 'Calf raise in piedi assistito', 3, 10, 15, 'Recupera 90 sec. Inizia a corpo libero. Passa a una gamba con appoggio solo se il bilaterale è facile e stabile. In quel caso fai entrambi i lati per serie e registra il lato più debole.', { bodyweight: true });
 const seated = reps('seated', 'Calf raise da seduto', 3, 12, 18, 'Recupera 75–90 sec. Inizia con la macchina scarica o al minimo e fai una prova breve prima delle serie.');
@@ -44,7 +47,19 @@ const extension = reps('extension', 'Leg extension', 3, 12, 18, 'Recupera 90 sec
 const chest = reps('chest', 'Chest press con schienale', 3, 10, 15, 'Facoltativa. Fai una serie leggera di prova. Recupera 90–120 sec. Tieni circa 4 ripetizioni in riserva in entrambe le settimane.');
 const row = reps('row', 'Rematore con supporto toracico', 3, 10, 15, 'Facoltativo. Fai una serie leggera di prova. Recupera 90–120 sec. Tieni circa 4 ripetizioni in riserva in entrambe le settimane.');
 
-export function footBlockExercises(type: WorkoutType): Exercise[] {
+export function footBlockExercises(date: string, type: WorkoutType): Exercise[] {
+  if (date === '2026-12-03' && type === 'B') {
+    return [
+      shortFoot,
+      stepDown,
+      { ...seated, sets: 4, minReps: 10, maxReps: 15, reps: '10–15', note: 'Recupera 90 sec. Fai una serie leggera di prova. Salita completa, breve pausa in alto e discesa controllata. Nell’ultima serie puoi lasciare 2 ripetizioni in riserva se il collo resta comodo.' },
+      split,
+      { ...extension, minReps: 10, maxReps: 15, reps: '10–15' },
+      { ...curl, note: 'Recupera 90–120 sec. Dopo la serie di prova usa come riferimento l’ultimo carico registrato. Se è ben tollerato, prova 11–12 ripetizioni prima di aumentarlo.' },
+      row
+    ];
+  }
+
   return {
     A: [shortFoot, kneeWall, press, straight, curl, tib, chest],
     B: [shortFoot, balance, split, seated, extension, curl, row],
@@ -88,6 +103,18 @@ export const footGuides: Record<string, ExerciseGuide> = {
     feel: 'Piccole correzioni alla caviglia e sotto il piede. Il respiro resta tranquillo.',
     mistakes: ['Stringere le dita del piede', 'Fissare il pavimento', 'Scegliere una superficie instabile'],
     alternative: 'Appoggia leggermente le dita del piede libero a terra.'
+  }),
+  [stepDown.id]: guide('step-down', {
+    benefit: 'Alleni piede, caviglia, quadricipite e gluteo a mantenere un appoggio stabile durante la discesa su una gamba.',
+    longTermBenefit: 'Impari a conservare l’appoggio mentre caviglia e ginocchio si piegano, come quando scendi un gradino o controlli la discesa nello split squat.',
+    imageAlt: 'A sinistra un piede è interamente sul gradino e l’altro è sospeso. A destra il ginocchio della gamba di appoggio si piega e il tallone libero sfiora il pavimento. Una mano tocca il sostegno in entrambe le posizioni.',
+    equipment: 'Gradino basso e stabile, circa 10 cm per iniziare, accanto a un corrimano o altro supporto fisso.',
+    setup: 'Metti un piede completamente sul gradino vicino al bordo. Lascia l’altro libero di scendere accanto al gradino. Appoggia una mano al supporto e guarda avanti.',
+    steps: ['Ritrova il contatto di tallone, base dell’alluce e base del mignolo sul gradino.', 'Piega il ginocchio d’appoggio nella direzione delle dita e scendi in tre secondi. Sfiora terra con il tallone libero, senza trasferirci peso.', 'Risali spingendo sul gradino. Fai sei ripetizioni pulite per lato. Riduci la profondità appena il tallone d’appoggio si solleva o il piede perde stabilità.'],
+    feel: 'Coscia e gluteo della gamba sul gradino, con piccole correzioni della caviglia. La mano aiuta a mantenere l’equilibrio.',
+    mistakes: ['Spingersi da terra col piede libero', 'Far cadere il bacino di lato per arrivare al pavimento', 'Sollevare il tallone sul gradino o aggrapparsi al supporto'],
+    alternative: 'Fai una discesa più corta oppure passa all’equilibrio su un piede con supporto.',
+    safety: 'Usa una superficie antiscivolo. Se il collo aumenta di fastidio, interrompi l’esercizio.'
   }),
   [press.id]: guide('press', {
     benefit: 'Alleni quadricipiti e glutei mentre trasferisci sulla pedana il controllo di piede e bacino.',

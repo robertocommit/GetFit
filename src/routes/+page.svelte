@@ -11,7 +11,7 @@
   import { exerciseSuggestion } from '$lib/progression';
   import type { ActivityLog, ActivityType, Exercise, Session, SetLog, SkipReason, WorkoutType } from '$lib/types';
 
-  import { footBlockSession, footBlockVersion, footBlockWeek, footGuides } from '$lib/foot-block';
+  import { footBlockSession, footBlockStepDownId, footBlockVersion, footBlockWeek, footGuides } from '$lib/foot-block';
 
   const allGuides = { ...exerciseGuides, ...cervicalGuides, ...footGuides };
 
@@ -1119,7 +1119,10 @@
           <section class="card mt-5 space-y-3 p-5 text-sm leading-6">
             <h2 class="font-bold">Piedi, caviglie e polpacci · settimana {week} di 2</h2>
             <p class="text-muted"><strong class="text-ink">60–70 min indicativi.</strong> 8–10 min di camminata o cyclette facile, 8–10 min per i primi due esercizi di controllo, poi 35–40 min di lavoro muscolare con i recuperi indicati. Se ti senti bene, chiudi con 5–10 min di cardio facile.</p>
-            {#if week === 1}
+            {#if activeSession.trainingContext.exercises.some(exercise => exercise.id === footBlockStepDownId)}
+              <p class="text-muted"><strong class="text-ink">Controllo e ipertrofia.</strong> Usa il tripode e lo step-down per trovare un appoggio stabile in movimento. Dai la precedenza ai polpacci. Dopo le serie di prova, inizia con circa 3 ripetizioni in riserva. Se il collo resta comodo, puoi lasciare circa 2 ripetizioni in riserva nell’ultima serie di calf raise, leg extension e leg curl. Tieni il rematore facoltativo.</p>
+              <p class="text-muted"><strong class="text-ink">Cosa registrare.</strong> Annota l’altezza del gradino, il lato meno stabile e il carico usato per i polpacci. Le ripetizioni contano quando controlli tutta la discesa.</p>
+            {:else if week === 1}
               <p class="text-muted"><strong class="text-ink">Trova il punto di partenza.</strong> Inizia al minimo o a corpo libero. Nelle serie allenanti tieni 3–4 ripetizioni in riserva. Annota carico, ripetizioni e cosa ti aiuta a tenere il piede stabile.</p>
             {:else}
               <p class="text-muted"><strong class="text-ink">Consolida l’appoggio.</strong> Se collo, piedi e polpacci hanno risposto bene anche il mattino dopo, riparti dal carico registrato e aggiungi 1–2 ripetizioni entro il range. Se eri già al limite alto, puoi provare il minimo incremento disponibile o una variante unilaterale assistita del calf raise. Cambia una sola cosa e lascia almeno 2–3 ripetizioni in riserva.</p>
@@ -1162,6 +1165,9 @@
             {@const exerciseLogs = activeSession.logs[exercise.id]}
             {@const exerciseSkipped = exerciseLogs.every((set) => set.skipped)}
             {@const exerciseEffort = exerciseLogs[0]?.effort ?? null}
+            {@const curlReference = exercise.id === 'feet-curl' && activeSession.trainingContext?.exercises.some(item => item.id === footBlockStepDownId)
+              ? latestLogs(exercise.id, activeSession.date)?.findLast(set => set.completed && !set.skipped && set.weight !== null)?.weight
+              : undefined}
             <section class="card overflow-hidden {exerciseSkipped ? 'opacity-70' : ''}">
               <header class="p-4">
                 <div class="flex items-start justify-between gap-3">
@@ -1187,7 +1193,7 @@
                 <p class="px-5 pb-3 text-xs leading-5 text-moss">{suggestionFor(activeSession.type, exercise, activeSession.date).message}</p>
               {/if}
               {#if activeSession.trainingContext?.version === footBlockVersion}<p class="px-5 pb-2 text-sm font-semibold text-moss">{exercise.sets} serie · {exercise.reps}</p>{/if}
-              {#if exercise.note && exerciseMode !== 'cervical'}<p class="px-5 pb-3 text-xs leading-5 text-muted">{exercise.note}</p>{/if}
+              {#if exercise.note && exerciseMode !== 'cervical'}<p class="px-5 pb-3 text-xs leading-5 text-muted">{exercise.note}{#if curlReference != null} Ultimo carico registrato: {curlReference} kg.{/if}</p>{/if}
               {#if exerciseSkipped}<div class="mx-4 mb-3 flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800"><span>Escluso da questa seduta.</span><button type="button" class="min-h-11 px-2 underline underline-offset-4 disabled:opacity-40" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason)} onclick={() => toggleExerciseSkipped(exercise.id)}>Ripristina</button></div>{/if}
               <div class="border-t border-black/[0.05] p-4">
                 {#if exerciseMode === 'cervical' && activeSession.trainingContext}
