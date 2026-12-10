@@ -53,7 +53,14 @@ test('December 3 prioritizes calf raises and replaces static balance with a step
   assert.equal(exercises[2].reps, '10–15');
   assert.match(exercises[5].note, /11–12 ripetizioni/);
   assert.equal(exercises[5].startWeight, null);
-  const later = newTrainingContext('2026-12-10', 'B').exercises;
-  assert.ok(later.some(exercise => exercise.id === 'feet-balance'));
-  assert.equal(later.find(exercise => exercise.id === 'feet-seated').sets, 3);
+});
+
+test('December 10 prioritizes leg press and four calf sets with no prefilled weights', () => {
+  const { exercises } = newTrainingContext('2026-12-10', 'B');
+  assert.deepEqual(exercises.map(exercise => exercise.id), [
+    'feet-short', 'feet-balance', 'feet-press', 'feet-split',
+    'feet-extension', 'feet-curl', 'feet-seated'
+  ]);
+  assert.deepEqual(exercises.slice(2).map(exercise => exercise.sets), [3, 3, 3, 3, 4]);
+  assert.ok(exercises.every(exercise => exercise.startWeight === null));
 });

@@ -60,6 +60,21 @@ export function footBlockExercises(date: string, type: WorkoutType): Exercise[] 
     ];
   }
 
+  if (date === '2026-12-10' && type === 'B') {
+    return [
+      shortFoot,
+      balance,
+      { ...press, sets: 3, minReps: 10, maxReps: 12, reps: '10–12',
+        note: 'Primo esercizio con carico. Fai due serie di avvicinamento e recupera 2 min tra le serie allenanti. Parti dal carico di riferimento sulla stessa macchina. Se a 10 ripetizioni ne avresti almeno 3 pulite, puoi provare lo scatto minimo, mantenendo piede e bacino stabili. Lascia circa 2 ripetizioni in riserva.' },
+      { ...split, note: 'A corpo libero. Parti dal lato meno stabile, scendi in 2–3 secondi e recupera 90 sec dopo entrambi i lati. Aggiungi ripetizioni finché tutto il piede davanti resta in appoggio. Una serie comprende entrambi i lati. Registra le ripetizioni del lato più debole.' },
+      { ...extension, minReps: 10, maxReps: 15, reps: '10–15',
+        note: 'Recupera 90 sec. Dopo la serie di prova, cerca 11–12 ripetizioni al carico di riferimento. Se sono facili, puoi provare lo scatto minimo. Lascia circa 2 ripetizioni in riserva.' },
+      { ...curl, note: 'Recupera 90–120 sec. Dopo la serie di prova, cerca 11–12 ripetizioni al carico di riferimento. Se sono facili, puoi provare lo scatto minimo. Lascia circa 2 ripetizioni in riserva.' },
+      { ...seated, sets: 4, minReps: 10, maxReps: 15, reps: '10–15',
+        note: 'Recupera 90 sec. Fai una serie leggera di prova. Usa lo scatto minimo sopra il riferimento solo se mantieni salita completa, pausa breve in alto e discesa controllata. Lascia circa 2 ripetizioni in riserva nell’ultima serie.' }
+    ];
+  }
+
   return {
     A: [shortFoot, kneeWall, press, straight, curl, tib, chest],
     B: [shortFoot, balance, split, seated, extension, curl, row],
