@@ -64,12 +64,12 @@ export function footBlockExercises(date: string, type: WorkoutType): Exercise[] 
     return [
       shortFoot,
       balance,
-      { ...press, sets: 3, minReps: 10, maxReps: 12, reps: '10–12',
-        note: 'Primo esercizio con carico. Fai due serie di avvicinamento e recupera 2 min tra le serie allenanti. Parti dal carico di riferimento sulla stessa macchina. Se a 10 ripetizioni ne avresti almeno 3 pulite, puoi provare lo scatto minimo, mantenendo piede e bacino stabili. Lascia circa 2 ripetizioni in riserva.' },
+      { ...press, sets: 4, startWeight: 105, minReps: 10, maxReps: 12, reps: '10–12',
+        note: 'Primo esercizio con carico. Fai due serie di avvicinamento e recupera 2 min tra le serie allenanti. Prova 105 kg sulla stessa macchina se il riscaldamento è ben tollerato. Usa 100 kg se lo scatto non è disponibile o se perdi l’appoggio di piede e bacino. Lascia 2–3 ripetizioni in riserva.' },
       { ...split, note: 'A corpo libero. Parti dal lato meno stabile, scendi in 2–3 secondi e recupera 90 sec dopo entrambi i lati. Aggiungi ripetizioni finché tutto il piede davanti resta in appoggio. Una serie comprende entrambi i lati. Registra le ripetizioni del lato più debole.' },
-      { ...extension, minReps: 10, maxReps: 15, reps: '10–15',
-        note: 'Recupera 90 sec. Dopo la serie di prova, cerca 11–12 ripetizioni al carico di riferimento. Se sono facili, puoi provare lo scatto minimo. Lascia circa 2 ripetizioni in riserva.' },
-      { ...curl, note: 'Recupera 90–120 sec. Dopo la serie di prova, cerca 11–12 ripetizioni al carico di riferimento. Se sono facili, puoi provare lo scatto minimo. Lascia circa 2 ripetizioni in riserva.' },
+      { ...extension, sets: 4, startWeight: 32.5, minReps: 10, maxReps: 15, reps: '10–15',
+        note: 'Recupera 90 sec. Prova 32,5 kg dopo il riscaldamento. Usa 30 kg se lo scatto non è disponibile o se non riesci a lasciare 2–3 ripetizioni in riserva.' },
+      { ...curl, sets: 4, startWeight: 32.5, note: 'Recupera 90–120 sec. Prova 32,5 kg dopo il riscaldamento. Usa 30 kg se lo scatto non è disponibile o se non riesci a lasciare 2–3 ripetizioni in riserva.' },
       { ...seated, sets: 4, minReps: 10, maxReps: 15, reps: '10–15',
         note: 'Recupera 90 sec. Fai una serie leggera di prova. Usa lo scatto minimo sopra il riferimento solo se mantieni salita completa, pausa breve in alto e discesa controllata. Lascia circa 2 ripetizioni in riserva nell’ultima serie.' }
     ];

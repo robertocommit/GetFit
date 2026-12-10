@@ -16,7 +16,7 @@ test('six scheduled workouts use the illustrated foot block only within its date
   for (const { date, type } of block) {
     for (const exercise of newTrainingContext(date, type).exercises) {
       assert.ok(exercise.id.startsWith('feet-'));
-      assert.ok(seedLogs(exercise).every(log => log.weight === null && !log.completed));
+      assert.ok(seedLogs(exercise).every(log => log.weight === exercise.startWeight && !log.completed));
       const { image } = footGuides[exercise.id];
       assert.equal(readFileSync(new URL('../static' + image, import.meta.url)).toString('ascii', 8, 12), 'WEBP');
     }
@@ -55,12 +55,12 @@ test('December 3 prioritizes calf raises and replaces static balance with a step
   assert.equal(exercises[5].startWeight, null);
 });
 
-test('December 10 prioritizes leg press and four calf sets with no prefilled weights', () => {
+test('December 10 uses four series and heavier targets on the three requested machines', () => {
   const { exercises } = newTrainingContext('2026-12-10', 'B');
   assert.deepEqual(exercises.map(exercise => exercise.id), [
     'feet-short', 'feet-balance', 'feet-press', 'feet-split',
     'feet-extension', 'feet-curl', 'feet-seated'
   ]);
-  assert.deepEqual(exercises.slice(2).map(exercise => exercise.sets), [3, 3, 3, 3, 4]);
-  assert.ok(exercises.every(exercise => exercise.startWeight === null));
+  assert.deepEqual(exercises.slice(2).map(exercise => exercise.sets), [4, 3, 4, 4, 4]);
+  assert.deepEqual(exercises.map(exercise => exercise.startWeight), [null, null, 105, null, 32.5, 32.5, null]);
 });
