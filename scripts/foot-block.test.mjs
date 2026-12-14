@@ -70,7 +70,16 @@ test('regular training after the foot block replaces back squats and preserves h
     const exercises = sessionExercises({date, type: 'A', logs: {}});
     assert.equal(exercises[0].id, 'deadlift');
     assert.ok(!exercises.some(e => e.id === 'squat'));
-    if (date === '2026-12-15') assert.deepEqual(exercises.map(e => e.startWeight), [60, 60, 60, 9, 12, null]);
+    assert.deepEqual(exercises.slice(0, 6).map(e => e.startWeight), [60, 60, 60, 9, 12, 20]);
+  }
+  for (const date of ['2026-12-19', '2026-12-26', '2027-01-23']) {
+    const exercises = sessionExercises({date, type: 'C', logs: {}});
+    assert.ok(!exercises.some(e => e.id === 'leg-press'));
+    for (const [id, weight] of Object.entries({deadlift: 60, bench: 60, row: 60, lateral: 9, curl: 12, carry: 20})) {
+      const exercise = exercises.find(item => item.id === id);
+      assert.equal(exercise.startWeight, weight);
+      assert.deepEqual(exercise.prescription, { fromDate: '2026-12-15', weight });
+    }
   }
   const session = { date: '2026-11-24', type: 'A', logs: { squat: [{}, {}, {}, {}] } };
   assert.equal(sessionExercises(session)[0].id, 'squat');

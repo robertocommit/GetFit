@@ -7,44 +7,42 @@ const deadlift: Exercise = {
   note: 'Carico obiettivo, bilanciere incluso. Riparti da terra a ogni ripetizione. Recupera 2–3 minuti.'
 };
 
-const firstWeek: Record<WorkoutType, Record<string, [number, number, number | null]>> = {
-  A: {
-    deadlift: [4, 5, 60], bench: [3, 6, 60], row: [3, 8, 60],
-    lateral: [3, 10, 9], curl: [3, 8, 12], 'dead-bug': [2, 30, null]
-  },
-  B: {
-    rdl: [3, 8, 35], 'incline-db': [3, 10, 8], pulldown: [3, 10, 35],
-    'split-squat': [3, 10, 0], 'face-pull': [3, 12, 10], 'pallof-hold': [2, 20, null]
-  },
-  C: {
-    'leg-press': [3, 10, 100], bench: [3, 10, 35], row: [3, 10, 35],
-    pulldown: [3, 10, 35], lateral: [3, 12, 5], pushdown: [3, 10, 10],
-    curl: [3, 10, 8], 'side-plank': [2, 20, null]
-  }
+const targets: Record<string, [number, number, number]> = {
+  deadlift: [60, 5, 6], bench: [60, 6, 8], row: [60, 8, 10],
+  lateral: [9, 10, 15], curl: [12, 8, 12], carry: [20, 1, 1]
+};
+
+const firstWeek: Record<string, [number, number, number | null]> = {
+  rdl: [3, 8, 35], 'incline-db': [3, 10, 8], pulldown: [3, 10, 35],
+  'split-squat': [3, 10, 0], 'face-pull': [3, 12, 10], 'pallof-hold': [2, 20, null],
+  pushdown: [3, 10, 10],
+  'side-plank': [2, 20, null], 'dead-bug': [2, 30, null]
 };
 
 export function routineFor(date: string, type: WorkoutType) {
   const base = workouts[type];
   if (date < '2026-12-15') return base;
   const returning = date <= '2026-12-19';
-  if (!returning && type !== 'A') return base;
-
   const exercises: Exercise[] = [];
   for (const original of base.exercises) {
-    const exercise = original.id === 'squat' ? deadlift : original;
-    if (!returning) {
+    const exercise = original.id === 'squat' ? deadlift
+      : original.id === 'leg-press' ? { ...deadlift, sets: original.sets } : original;
+    const target = targets[exercise.id];
+    if (target) {
+      const [startWeight, minReps, maxReps] = target;
+      const sets = returning && !exercise.tracking && exercise.id !== 'deadlift' ? 3 : exercise.sets;
+      exercises.push({
+        ...exercise, sets, minReps, maxReps, startWeight,
+        prescription: { fromDate: '2026-12-15', weight: startWeight },
+        reps: exercise.tracking === 'carry' ? exercise.reps : `${minReps}–${maxReps}`
+      });
+    } else if (!returning) {
       exercises.push(exercise);
-      continue;
+    } else if (firstWeek[exercise.id]) {
+      const [sets, minReps, startWeight] = firstWeek[exercise.id];
+      exercises.push({ ...exercise, sets, minReps, startWeight, prescription: undefined });
     }
-    const target = firstWeek[type][exercise.id];
-    if (!target) continue;
-    const [sets, minReps, startWeight] = target;
-    exercises.push({
-      ...exercise, sets, minReps, startWeight, prescription: undefined,
-      reps: type === 'A' && !exercise.tracking ? String(minReps) : exercise.reps
-    });
   }
-  const focus = type === 'A' ? 'Stacco da terra · petto · schiena · braccia'
-    : type === 'C' ? 'Gambe · petto · schiena · braccia' : base.focus;
+  const focus = type === 'A' ? 'Stacco da terra · petto · schiena · presa' : base.focus;
   return { ...base, focus, exercises };
 }
