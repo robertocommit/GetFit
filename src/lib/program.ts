@@ -152,6 +152,18 @@ export const exerciseGuides: Record<string, ExerciseGuide> = {
     alternative: 'Ometti l’esercizio e mantieni solo farmer carry e row.',
     safety: 'Interrompi subito in caso di dolore, formicolio, vertigini o mal di testa.'
   },
+  deadlift: {
+    benefit: 'Alleni gambe, glutei e tronco nella partenza da terra.',
+    longTermBenefit: 'Sviluppi forza nel sollevare un carico da fermo.',
+    equipment: 'Bilanciere e dischi. Con dischi piccoli usa rialzi stabili per regolare l’altezza di partenza.',
+    setup: 'Barra sopra il centro dei piedi, vicino alle tibie. Piega anche e ginocchia e afferra la barra appena fuori dalle gambe.',
+    steps: ['Tieni il collo in linea con il busto e stabilizza il tronco.', 'Spingi il pavimento e distendi insieme anche e ginocchia, tenendo la barra vicina.', 'Riporta indietro le anche, piega le ginocchia e posa la barra. Riprendi la posizione prima di ripartire.'],
+    breathing: 'Prepara il respiro prima di partire e riprendilo tra le ripetizioni.',
+    feel: 'Spinta di gambe e glutei, con appoggio stabile.',
+    mistakes: ['Alzare il mento', 'Strappare la barra da terra', 'Inarcare la schiena in chiusura'],
+    alternative: 'Riduci il carico o alza la partenza su supporti stabili.',
+    safety: 'Prova prima con poco peso. Se il movimento è nuovo, fatti seguire da un istruttore. Interrompi se il collo peggiora.'
+  },
   rdl: {
     benefit: 'Rinforzi glutei e posteriori della coscia e impari a piegarti dalle anche mantenendo il tronco stabile.',
     longTermBenefit: 'Costruisci forza nella catena posteriore, utile per rialzarti da una posizione inclinata e gestire sollevamenti in cui il lavoro parte dalle anche.',

@@ -68,9 +68,9 @@ test('December 10 uses four series and heavier targets on the three requested ma
 test('regular training after the foot block replaces back squats and preserves historical logs', () => {
   for (const date of ['2026-12-15', '2026-12-22', '2027-01-05']) {
     const exercises = sessionExercises({date, type: 'A', logs: {}});
-    assert.equal(exercises[0].id, 'leg-press');
+    assert.equal(exercises[0].id, 'deadlift');
     assert.ok(!exercises.some(e => e.id === 'squat'));
-    if (date === '2026-12-15') assert.equal(exercises[0].startWeight, 115);
+    if (date === '2026-12-15') assert.deepEqual(exercises.map(e => e.startWeight), [60, 60, 60, 9, 12, null]);
   }
   const session = { date: '2026-11-24', type: 'A', logs: { squat: [{}, {}, {}, {}] } };
   assert.equal(sessionExercises(session)[0].id, 'squat');

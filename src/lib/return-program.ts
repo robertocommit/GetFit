@@ -1,10 +1,16 @@
 import { workouts } from './program.ts';
 import type { Exercise, WorkoutType } from './types';
 
+const deadlift: Exercise = {
+  id: 'deadlift', name: 'Stacco da terra convenzionale', sets: 4, reps: '5–6',
+  minReps: 5, maxReps: 6, startWeight: 60, unit: 'kg', increment: 2.5,
+  note: 'Carico obiettivo, bilanciere incluso. Riparti da terra a ogni ripetizione. Recupera 2–3 minuti.'
+};
+
 const firstWeek: Record<WorkoutType, Record<string, [number, number, number | null]>> = {
   A: {
-    'leg-press': [4, 8, 115], bench: [3, 8, 35], row: [3, 10, 35],
-    lateral: [3, 12, 5], curl: [3, 10, 8], 'dead-bug': [2, 30, null]
+    deadlift: [4, 5, 60], bench: [3, 6, 60], row: [3, 8, 60],
+    lateral: [3, 10, 9], curl: [3, 8, 12], 'dead-bug': [2, 30, null]
   },
   B: {
     rdl: [3, 8, 35], 'incline-db': [3, 10, 8], pulldown: [3, 10, 35],
@@ -25,9 +31,7 @@ export function routineFor(date: string, type: WorkoutType) {
 
   const exercises: Exercise[] = [];
   for (const original of base.exercises) {
-    const exercise = original.id === 'squat'
-      ? { ...workouts.C.exercises.find(item => item.id === 'leg-press')!, sets: 4, minReps: 8, maxReps: 10, reps: '8–10', increment: 5 }
-      : original;
+    const exercise = original.id === 'squat' ? deadlift : original;
     if (!returning) {
       exercises.push(exercise);
       continue;
@@ -37,12 +41,10 @@ export function routineFor(date: string, type: WorkoutType) {
     const [sets, minReps, startWeight] = target;
     exercises.push({
       ...exercise, sets, minReps, startWeight, prescription: undefined,
-      note: exercise.id === 'leg-press' && type === 'A'
-        ? 'Due serie di avvicinamento. Prova 115 kg solo se 110 kg sono fluidi sulla stessa macchina e il collo resta comodo. Altrimenti resta a 110 kg o scendi. Recupera 2 min.'
-        : exercise.note
+      reps: type === 'A' && !exercise.tracking ? String(minReps) : exercise.reps
     });
   }
-  const focus = type === 'A' ? 'Leg press · petto · schiena · braccia'
+  const focus = type === 'A' ? 'Stacco da terra · petto · schiena · braccia'
     : type === 'C' ? 'Gambe · petto · schiena · braccia' : base.focus;
   return { ...base, focus, exercises };
 }
