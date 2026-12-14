@@ -11,6 +11,7 @@
   import { exerciseSuggestion } from '$lib/progression';
   import type { ActivityLog, ActivityType, Exercise, Session, SetLog, SkipReason, WorkoutType } from '$lib/types';
 
+  import { routineFor } from '$lib/return-program';
   import { footBlockSession, footBlockStepDownId, footBlockVersion, footBlockWeek, footGuides } from '$lib/foot-block';
 
   const allGuides = { ...exerciseGuides, ...cervicalGuides, ...footGuides };
@@ -443,6 +444,10 @@
   }
 
   function suggestionFor(type: WorkoutType, exercise: Exercise, date: string) {
+    if (date >= '2026-12-15' && date <= '2026-12-19') {
+      return { weight: exercise.startWeight, reps: exercise.minReps ?? null,
+        message: 'Rientro · ' + exercise.sets + ' × ' + exercise.reps + '. Conferma il peso con una serie leggera e tieni 2–3 ripetizioni in riserva. Interrompi se il collo peggiora.' };
+    }
     const previousSession = Object.values(sessions)
       .filter((session) => session.date < date && session.completedAt && session.type === type
         && session.logs[exercise.id]?.some((set) => set.completed && !set.skipped))
@@ -459,7 +464,7 @@
 
   function workoutDetails(date: string, type: WorkoutType, session?: Session | null) {
     return (session ? session.trainingContext?.version === footBlockVersion : footBlockWeek(date) !== null)
-      ? footBlockSession(type) : workouts[type];
+      ? footBlockSession(type) : routineFor(date, type);
   }
 
   function openWorkout(date: string, type: WorkoutType, updateUrl = true) {
@@ -476,7 +481,7 @@
     const draft = !existing && plannedContext?.version === footBlockVersion && savedDraft?.trainingContext?.version !== footBlockVersion
       ? null : savedDraft;
     const context = existing ? existing.trainingContext ?? null : draft?.trainingContext ?? plannedContext;
-    const exercises = existing ? sessionExercises(existing) : context?.exercises ?? workouts[type].exercises;
+    const exercises = existing ? sessionExercises(existing) : context?.exercises ?? routineFor(date, type).exercises;
     if (!existing && !draft && context?.version === 'november-2026') {
       const priorContext = Object.values(sessions).filter(s=>s.date<date && s.completedAt && s.trainingContext).sort((a,b)=>b.date.localeCompare(a.date))[0]?.trainingContext;
       context.physioApproved = priorContext?.physioApproved ?? false;
@@ -1410,7 +1415,7 @@
 
 {#if activeGuide}
   {@const guideExercise = activeGuide.exercise}
-  {@const guide = activeGuide.exerciseId === 'neck' && activeSession?.trainingContext ? { ...allGuides.neck, equipment:'Nessuna resistenza esterna.', setup:'Collo neutro, spalle rilassate e movimenti leggeri.', steps:['Esegui i movimenti leggeri già concordati con il fisioterapista, comprese le eventuali rotazioni.', 'Mantieni due serie senza imporre tempi o ripetizioni non registrati.', 'Niente rotazioni resistite con elastici o mani.'], alternative:'Escludi il lavoro se non confortevole.' } : allGuides[activeGuide.exerciseId]}
+  {@const guide = activeGuide.exerciseId === 'leg-press' && activeGuide.type === 'A' ? footGuides['feet-press'] : activeGuide.exerciseId === 'neck' && activeSession?.trainingContext ? { ...allGuides.neck, equipment:'Nessuna resistenza esterna.', setup:'Collo neutro, spalle rilassate e movimenti leggeri.', steps:['Esegui i movimenti leggeri già concordati con il fisioterapista, comprese le eventuali rotazioni.', 'Mantieni due serie senza imporre tempi o ripetizioni non registrati.', 'Niente rotazioni resistite con elastici o mani.'], alternative:'Escludi il lavoro se non confortevole.' } : allGuides[activeGuide.exerciseId]}
   {@const illustratedExercises = workouts[activeGuide.type].exercises.filter((exercise) => !exerciseGuides[exercise.id].image)}
   {@const panelCount = illustratedExercises.length}
   {@const panelIndex = illustratedExercises.findIndex((exercise) => exercise.id === guideExercise.id)}

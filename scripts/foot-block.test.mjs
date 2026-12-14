@@ -64,3 +64,14 @@ test('December 10 uses four series and heavier targets on the three requested ma
   assert.deepEqual(exercises.slice(2).map(exercise => exercise.sets), [4, 3, 4, 4, 4]);
   assert.deepEqual(exercises.map(exercise => exercise.startWeight), [null, null, 105, null, 32.5, 32.5, null]);
 });
+
+test('regular training after the foot block replaces back squats and preserves historical logs', () => {
+  for (const date of ['2026-12-15', '2026-12-22', '2027-01-05']) {
+    const exercises = sessionExercises({date, type: 'A', logs: {}});
+    assert.equal(exercises[0].id, 'leg-press');
+    assert.ok(!exercises.some(e => e.id === 'squat'));
+    if (date === '2026-12-15') assert.equal(exercises[0].startWeight, 115);
+  }
+  const session = { date: '2026-11-24', type: 'A', logs: { squat: [{}, {}, {}, {}] } };
+  assert.equal(sessionExercises(session)[0].id, 'squat');
+});

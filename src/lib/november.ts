@@ -1,3 +1,4 @@
+import { routineFor } from './return-program.ts';
 import { footBlockExercises, footBlockVersion, footBlockWeek } from './foot-block.ts';
 import { parseLocalDate, workoutTypeForDate, workouts } from './program.ts';
 import type { Exercise, Session, SetLog, TrainingContext, WorkoutType } from './types';
@@ -72,13 +73,18 @@ export function newTrainingContext(date: string, type: WorkoutType): TrainingCon
 // A previously registered session always retains its original exercise list and counts.
 export function sessionExercises(session: Session): Exercise[] {
   if (session.trainingContext) return session.trainingContext.exercises;
-  const known = [...workouts.A.exercises,...workouts.B.exercises,...workouts.C.exercises,...cervicalExercises(0)];
+  const routine = routineFor(session.date, session.type).exercises;
+  const known = [...routine, ...workouts.A.exercises, ...workouts.B.exercises, ...workouts.C.exercises, ...cervicalExercises(0)];
   const savedIds = Object.keys(session.logs);
-  const ids = [...workouts[session.type].exercises.map(e=>e.id).filter(id=>savedIds.includes(id)),...savedIds.filter(id=>!workouts[session.type].exercises.some(e=>e.id===id))];
-  return ids.length ? ids.map(id => {
-    const e = known.find(e => e.id === id);
-    return {...(e ?? {id,name:id,sets:0,reps:'',startWeight:null,unit:'kg',increment:null}),sets:session.logs[id].length};
-  }) : workouts[session.type].exercises;
+  if (!savedIds.length) return routine;
+  const ids = [
+    ...routine.map(exercise => exercise.id).filter(id => savedIds.includes(id)),
+    ...savedIds.filter(id => !routine.some(exercise => exercise.id === id))
+  ];
+  return ids.map(id => {
+    const exercise = known.find(item => item.id === id);
+    return { ...(exercise ?? { id, name: id, reps: '', startWeight: null, unit: 'kg', increment: null }), sets: session.logs[id].length };
+  });
 }
 export function previousExercise(sessions: Session[], date: string, type: WorkoutType, id: string) {
   // Do not skip over the latest missed/partial/skipped workout to find an older success.
