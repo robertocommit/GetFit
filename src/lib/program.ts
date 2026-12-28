@@ -152,7 +152,21 @@ export const exerciseGuides: Record<string, ExerciseGuide> = {
     alternative: 'Ometti l’esercizio e mantieni solo farmer carry e row.',
     safety: 'Interrompi subito in caso di dolore, formicolio, vertigini o mal di testa.'
   },
+  'reverse-crunch': {
+    image: '/guides/reverse-crunch.svg',
+    benefit: 'Alleni l’addome portando il bacino verso le costole. Concentrati sulla parte bassa del movimento, senza cercare di isolare un solo tratto dell’addome.',
+    longTermBenefit: 'Impari a controllare il bacino mentre muovi le gambe.',
+    equipment: 'Tappetino e spazio per distendere le braccia lungo i fianchi.',
+    setup: 'Sdraiati sulla schiena. Appoggia testa e spalle, porta le ginocchia sopra le anche e piegale a 90°.',
+    steps: ['Espira e avvicina il pube alle costole.', 'Solleva il bacino di pochi centimetri, senza spingere con le mani.', 'Riappoggia lentamente il bacino e fermati con le ginocchia sopra le anche.'],
+    breathing: 'Espira in salita e inspira durante il ritorno.',
+    feel: 'Tensione nella zona addominale, con il collo rilassato.',
+    mistakes: ['Prendere slancio con le gambe', 'Sollevare la testa', 'Lasciar cadere il bacino'],
+    alternative: 'Con i piedi appoggiati, ruota appena il bacino per avvicinare la zona lombare al tappetino.',
+    safety: 'Mantieni il movimento piccolo e controllato. Fermati se senti dolore alla schiena o al collo.'
+  },
   deadlift: {
+    image: '/guides/deadlift.svg',
     benefit: 'Alleni gambe, glutei e tronco nella partenza da terra.',
     longTermBenefit: 'Sviluppi forza nel sollevare un carico da fermo.',
     equipment: 'Bilanciere e dischi. Con dischi piccoli usa rialzi stabili per regolare l’altezza di partenza.',

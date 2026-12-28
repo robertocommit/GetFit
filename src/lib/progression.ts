@@ -16,6 +16,7 @@ export function exerciseSuggestion(exercise: Exercise, previous: SetLog[], retur
   const reps = previousReps === null ? null : Math.max(fallbackReps ?? 0, Math.min(previousReps, exercise.maxReps ?? previousReps));
   const base = { weight: lastWeight, reps, message: '' };
   if ((exercise.tracking ?? 'strength') !== 'strength') return base;
+  if (exercise.resistanceType === 'bodyweight') return { ...base, weight: null, message: '' };
   if (!completed.length) return { ...base, message: 'Scegli un carico controllabile e registra la fatica dopo le serie.' };
   if (returning) return { ...base, message: 'Rientro dopo la pausa: riparti dall’ultimo carico, lascia 2–3 ripetizioni di margine e riduci il peso se la tecnica peggiora.' };
 

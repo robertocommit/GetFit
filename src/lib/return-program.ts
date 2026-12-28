@@ -4,6 +4,7 @@ import type { Exercise, WorkoutType } from './types';
 const deadlift: Exercise = {
   id: 'deadlift', name: 'Stacco da terra convenzionale', sets: 4, reps: '5–6',
   minReps: 5, maxReps: 6, startWeight: 60, unit: 'kg', increment: 2.5,
+  technicalName: 'Deadlift convenzionale', muscles: 'Glutei, posteriori della coscia, quadricipiti e tronco',
   note: 'Carico obiettivo, bilanciere incluso. Riparti da terra a ogni ripetizione. Recupera 2–3 minuti.'
 };
 
@@ -42,6 +43,14 @@ export function routineFor(date: string, type: WorkoutType) {
       const [sets, minReps, startWeight] = firstWeek[exercise.id];
       exercises.push({ ...exercise, sets, minReps, startWeight, prescription: undefined });
     }
+  }
+  if (date >= '2026-12-29' && type !== 'B') {
+    exercises.splice(exercises.findIndex(e => e.id === 'carry') + 1, 0, {
+      id: 'reverse-crunch', name: 'Crunch inverso', sets: 2, reps: '8–12', minReps: 8, maxReps: 12,
+      technicalName: 'Reverse crunch', muscles: 'Retto addominale e obliqui',
+      resistanceType: 'bodyweight', unit: 'kg', startWeight: null, increment: null,
+      note: 'A corpo libero. Avvicina il bacino alle costole senza slanciare le gambe. Recupera 60 secondi.'
+    });
   }
   const focus = type === 'A' ? 'Stacco da terra · petto · schiena · presa' : base.focus;
   return { ...base, focus, exercises };

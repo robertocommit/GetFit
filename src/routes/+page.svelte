@@ -34,6 +34,7 @@
     for (const row of data.sessions) {
       result[row.workout_date] = {
         date: row.workout_date,
+        editRevision: Number(row.edit_revision),
         type: row.workout_type,
         completedAt: row.completed_at,
         skippedReason: row.skipped_reason ?? null,
@@ -148,18 +149,24 @@
   });
 
   $effect(() => {
-    const persistBeforeRefresh = () => {
-      if (!activeSession || activeSession.completedAt || (!pendingChanges && !saving)) return;
-      persistDraft(activeSession);
-      void fetch('/api/sessions', {
-        method: 'PUT',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...cloneSession(activeSession), completed: false }),
-        keepalive: true
-      });
+    // Each edit is already in localStorage. Flush the same queue when the phone
+    // backgrounds the page, without racing a second PUT against an in-flight save.
+    const flush = () => {
+      if (pendingChanges && !saving) void saveSession();
     };
-    window.addEventListener('beforeunload', persistBeforeRefresh);
-    return () => window.removeEventListener('beforeunload', persistBeforeRefresh);
+    const onVisibilityChange = () => {
+      if (document.hidden) flush();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('online', flush);
+    window.addEventListener('pagehide', flush);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('online', flush);
+      window.removeEventListener('pagehide', flush);
+      if (autoSaveTimer) clearTimeout(autoSaveTimer);
+      if (retryTimer) clearTimeout(retryTimer);
+    };
   });
 
   $effect(() => {
@@ -477,7 +484,9 @@
     const existing = sessions[date];
     const logs: Record<string, SetLog[]> = {};
     const plannedContext = newTrainingContext(date, type);
-    const savedDraft = existing?.completedAt ? null : readDraft(date, type);
+    const local = readDraft(date, type);
+    const savedDraft = existing?.completedAt || existing?.skippedReason ||
+      (local?.editRevision ?? 0) < (existing?.editRevision ?? 0) ? null : local;
     const draft = !existing && plannedContext?.version === footBlockVersion && savedDraft?.trainingContext?.version !== footBlockVersion
       ? null : savedDraft;
     const context = existing ? existing.trainingContext ?? null : draft?.trainingContext ?? plannedContext;
@@ -506,7 +515,7 @@
         : mode === 'timed'
           ? Number(exercise.reps.match(/\d+/)?.[0] ?? 20)
           : mode === 'carry' ? 1 : null;
-      logs[exercise.id] = Array.from({ length: existing?.completedAt ? saved.length : Math.max(exercise.sets, saved.length) }, (_, index) => saved[index] ? { ...saved[index] } : {
+      logs[exercise.id] = Array.from({ length: existing?.completedAt ? saved.length : (saved.length || exercise.sets) }, (_, index) => saved[index] ? { ...saved[index] } : {
         setNumber: index + 1,
         reps: mode === 'strength' ? suggestion.reps : mode === 'carry' ? 1 : (previous[index]?.reps ?? previous[0]?.reps ?? defaultReps),
         weight: mode === 'timed' || mode === 'mobility' ? null : weight,
@@ -516,7 +525,7 @@
       });
     }
     const serverSession: Session = {
-      date, type, logs, trainingContext:context,
+      date, type, logs, trainingContext:context, editRevision: existing?.editRevision ?? 0,
       completedAt: existing?.completedAt ?? null,
       skippedReason: existing?.skippedReason ?? null,
       skippedAt: existing?.skippedAt ?? null,
@@ -533,7 +542,7 @@
     sessionStartedAt = existing?.completedAt ? null : readSessionStart(date);
     elapsedSeconds = sessionStartedAt === null ? 0 : Math.max(0, Math.floor((Date.now() - sessionStartedAt) / 1000));
     autoSaveStatus = draft ? 'pending' : 'idle';
-    if (draft) queueAutoSave(0);
+    if (draft) queueAutoSave(0, true);
   }
 
   function startWorkout() {
@@ -575,10 +584,11 @@
     queueAutoSave();
   }
 
-  function removeAddedSet(exerciseId: string, plannedSets: number) {
+  function removeLastSet(exerciseId: string, minimum: number) {
     if (!activeSession || activeSession.completedAt || activeSession.skippedReason) return;
     const logs = activeSession.logs[exerciseId];
-    if (!logs || logs.length <= plannedSets) return;
+    if (!logs || logs.length <= minimum) return;
+    if (logs.at(-1)?.completed && !window.confirm('Hai già completato questa serie. Rimuoverla dalla seduta?')) return;
     logs.pop();
     queueAutoSave();
   }
@@ -586,13 +596,15 @@
   async function skipActiveWorkout(reason: SkipReason) {
     if (!activeSession || activeSession.completedAt || activeSession.skippedReason || workoutSkipping) return;
     workoutSkipping = true;
+    const editRevision = nextRevision(activeSession);
     try {
       const response = await fetch('/api/sessions', {
         method: 'PUT', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...cloneSession(activeSession), completed: false, skippedReason: reason })
+        body: JSON.stringify({ ...cloneSession(activeSession), editRevision, completed: false, skippedReason: reason })
       });
       if (!response.ok) throw new Error('Salvataggio non riuscito');
       const result = await response.json();
+      activeSession.editRevision = editRevision;
       activeSession.skippedReason = result.skippedReason ?? reason;
       activeSession.skippedAt = result.skippedAt ?? null;
       activeSession.completedAt = null;
@@ -610,12 +622,14 @@
   async function unskipActiveWorkout() {
     if (!activeSession || activeSession.completedAt || !activeSession.skippedReason || workoutSkipping) return;
     workoutSkipping = true;
+    const editRevision = nextRevision(activeSession);
     try {
       const response = await fetch('/api/sessions', {
         method: 'PUT', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ ...cloneSession(activeSession), completed: false, skippedReason: null })
+        body: JSON.stringify({ ...cloneSession(activeSession), editRevision, completed: false, skippedReason: null })
       });
       if (!response.ok) throw new Error('Salvataggio non riuscito');
+      activeSession.editRevision = editRevision;
       activeSession.skippedReason = null;
       activeSession.skippedAt = null;
       sessions[activeSession.date] = cloneSession(activeSession);
@@ -714,9 +728,14 @@
     return exercise.tracking ?? 'strength';
   }
 
-  function queueAutoSave(delay = 550) {
+  function nextRevision(session: Session) {
+    return Math.max(Date.now(), (session.editRevision ?? 0) + 1);
+  }
+
+  function queueAutoSave(delay = 550, restoring = false) {
     if (!activeSession || activeSession.completedAt || activeSession.skippedReason) return;
     pendingChanges = true;
+    if (!restoring || !activeSession.editRevision) activeSession.editRevision = nextRevision(activeSession);
     autoSaveStatus = 'pending';
     if (!sessionIsComplete(activeSession)) activeSession.completedAt = null;
     persistDraft(activeSession);
@@ -758,14 +777,20 @@
     savePromise = (async () => {
       try {
         const response = await fetch('/api/sessions', {
-          method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload)
+          method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), keepalive: true
         });
         const result = await response.json();
+        if (response.status === 409) {
+          autoSaveStatus = 'error';
+          showToast(result.error);
+          return;
+        }
         if (!response.ok) { showToast(result.error ?? 'Salvataggio non riuscito'); throw new Error(result.error); }
         sessionBeingSaved.completedAt = result.completedAt ?? null;
         sessions[sessionBeingSaved.date] = cloneSession(sessionBeingSaved);
         sessions = { ...sessions };
-        if (!pendingChanges) clearDraft(sessionBeingSaved.date);
+        const local = readDraft(payload.date, payload.type);
+        if (!pendingChanges && local?.editRevision === payload.editRevision) clearDraft(payload.date);
         if (result.completedAt && sessionIsComplete(sessionBeingSaved)) {
           clearSessionStart(sessionBeingSaved.date);
           sessionStartedAt = null;
@@ -1194,10 +1219,10 @@
                   <button type="button" class="flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-xs font-semibold text-muted transition hover:bg-cream active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss" onclick={() => historyExercise = { exercise, beforeDate: activeSession!.date }} aria-label={`Storico di ${exercise.name}`}><History size={16} /> Storico</button>
                 </div>
               </header>
-              {#if exerciseMode === 'strength' && !activeSession.trainingContext && !activeSession.completedAt && !activeSession.skippedReason}
+              {#if exerciseMode === 'strength' && exercise.resistanceType !== 'bodyweight' && !activeSession.trainingContext && !activeSession.completedAt && !activeSession.skippedReason}
                 <p class="px-5 pb-3 text-xs leading-5 text-moss">{suggestionFor(activeSession.type, exercise, activeSession.date).message}</p>
               {/if}
-              {#if activeSession.trainingContext?.version === footBlockVersion}<p class="px-5 pb-2 text-sm font-semibold text-moss">{exercise.sets} serie · {exercise.reps}</p>{/if}
+              {#if activeSession.trainingContext?.version === footBlockVersion || exerciseMode === 'strength'}<p class="px-5 pb-2 text-sm font-semibold text-moss">{exerciseLogs.length} serie · {exercise.reps}</p>{/if}
               {#if exercise.note && exerciseMode !== 'cervical'}<p class="px-5 pb-3 text-xs leading-5 text-muted">{exercise.note}{#if curlReference != null} Ultimo carico registrato: {curlReference} kg.{/if}</p>{/if}
               {#if exerciseSkipped}<div class="mx-4 mb-3 flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800"><span>Escluso da questa seduta.</span><button type="button" class="min-h-11 px-2 underline underline-offset-4 disabled:opacity-40" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason)} onclick={() => toggleExerciseSkipped(exercise.id)}>Ripristina</button></div>{/if}
               <div class="border-t border-black/[0.05] p-4">
@@ -1253,11 +1278,11 @@
                   {/each}
                 </div>
                 {#if exerciseMode !== 'cervical' && !activeSession.completedAt && !activeSession.skippedReason && !exerciseSkipped}
+                  {@const minimum = activeSession.trainingContext ? exercise.sets : 1}
+                  {@const unit = setUnitLabel(exercise)}
                   <div class="mt-2 flex gap-2">
-                    <button class="flex flex-1 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-black/15 px-3 py-2.5 text-xs font-bold text-muted transition active:scale-[0.99]" onclick={() => addSet(exercise.id)} aria-label={`Aggiungi un ${setUnitLabel(exercise)} a ${exercise.name}`}><Plus size={14} /> Aggiungi {setUnitLabel(exercise)}{exerciseLogs.length > exercise.sets ? ` (${exerciseLogs.length})` : ''}</button>
-                    {#if exerciseLogs.length > exercise.sets}
-                      <button class="grid h-10 w-10 shrink-0 place-items-center rounded-2xl border border-black/10 text-muted transition active:scale-95" onclick={() => removeAddedSet(exercise.id, exercise.sets)} aria-label={`Rimuovi l'ultimo ${setUnitLabel(exercise)} aggiunto`} title="Rimuovi l'ultimo aggiunto"><Minus size={14} /></button>
-                    {/if}
+                    <button class="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-black/15 text-xs font-bold text-muted disabled:opacity-40" disabled={exerciseLogs.length >= 100} onclick={() => addSet(exercise.id)} aria-label={`Aggiungi ${unit} a ${exercise.name}`}><Plus size={14} /> Aggiungi {unit}</button>
+                    <button class="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-black/10 text-xs font-bold text-muted disabled:opacity-40" disabled={exerciseLogs.length <= minimum} onclick={() => removeLastSet(exercise.id, minimum)} aria-label={`Rimuovi ${unit} ${exerciseLogs.length} da ${exercise.name}`}><Minus size={14} /> Rimuovi {unit}</button>
                   </div>
                 {/if}
               </div>
@@ -1430,8 +1455,6 @@
       <main class="px-5 pt-5">
         {#if guide.image}
           <img class="w-full rounded-[1.75rem] border border-black/[0.06] bg-white shadow-card" src={guide.image} decoding="async" alt={guide.imageAlt ?? `Esecuzione illustrata di ${guideExercise.name}, posizione iniziale e finale`} />
-        {:else if guideExercise.id === 'deadlift'}
-          <p class="card p-4 text-sm leading-6">{guideExercise.note}</p>
         {:else if guide.requiresDemonstration}
           <section class="card p-4"><h2 class="text-lg font-bold">Dimostrazione del montaggio necessaria</h2><p class="mt-2 text-sm leading-6 text-muted">Configurazione visiva non verificata per il tuo caso: prima di attivare l’esercizio, chiedi al fisioterapista di dimostrare posizione della testa, direzione della tensione, punto di ancoraggio e percorso sicuro della banda. Non ricostruire il montaggio da immagini generiche.</p></section>
         {:else}

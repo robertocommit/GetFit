@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 292">
+  <title>Crunch inverso visto di lato</title>
+  <rect width="640" height="292" fill="#faf9f2"/>
+  <path d="M320 35V255" stroke="#deded5" stroke-width="2"/>
+  <defs>
+    <g id="rest">
+      <rect x="22" y="208" width="274" height="9" rx="4" fill="#315b47"/>
+      <circle cx="53" cy="187" r="21" fill="#ce916e"/>
+      <path d="M47 164Q15 171 36 208H62L60 193 44 185Z" fill="#24332d"/>
+    </g>
+  </defs>
+  <use href="#rest"/><use href="#rest" x="320"/>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M93 185H183M413 185Q469 189 491 158" stroke="#7ea170" stroke-width="44"/>
+    <path d="M187 186V99H270M497 155L453 81 527 37" stroke="#24332d" stroke-width="32"/>
+    <path d="M275 105V65M532 40L513 10" stroke="#15231f" stroke-width="18"/>
+    <path d="M92 186L143 199H201M412 186L463 199H521" stroke="#ce916e" stroke-width="14"/>
+    <path d="M92 186L118 193M412 186L438 193" stroke="#62885a" stroke-width="21"/>
+    <path d="M555 178Q561 145 532 123M532 145V123H554" stroke="#315b47" stroke-width="6"/>
+  </g>
+  <g text-anchor="middle" font-family="sans-serif" font-weight="bold" font-size="20" fill="#24332d">
+    <text x="160" y="257">Ginocchia sulle anche</text><text x="480" y="257">Solleva il bacino</text>
+  </g>
+</svg>

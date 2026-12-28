@@ -4,10 +4,10 @@ import { query } from '$lib/server/db';
 export async function loadAppData() {
   const settings = await query<{ start_date: string }>("SELECT to_char(start_date, 'YYYY-MM-DD') AS start_date FROM app_settings WHERE id = 1");
   const sessions = await query<{
-    workout_date: string; workout_type: 'A' | 'B' | 'C'; completed_at: string | null;
+    edit_revision: string; workout_date: string; workout_type: 'A' | 'B' | 'C'; completed_at: string | null;
     skipped_reason: 'forza_maggiore' | 'pigrizia' | 'vacanza' | null; skipped_at: string | null;
     duration_minutes: number | null; cardio_minutes: number | null; notes: string; training_context: TrainingContext | null;
-  }>(`SELECT to_char(workout_date, 'YYYY-MM-DD') AS workout_date, workout_type, completed_at::text,
+  }>(`SELECT to_char(workout_date, 'YYYY-MM-DD') AS workout_date, edit_revision, workout_type, completed_at::text,
       skipped_reason, skipped_at::text, duration_minutes, cardio_minutes, notes, training_context
       FROM workout_sessions ORDER BY workout_date`);
   const logs = await query<{

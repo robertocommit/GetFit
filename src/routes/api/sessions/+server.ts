@@ -17,6 +17,10 @@ export async function PUT({ request }) {
   if (hasSkipField && requestedSkip !== null && !SKIP_REASONS.includes(requestedSkip)) {
     return json({ error: 'Motivo non valido' }, { status: 400 });
   }
+  const revision = body.editRevision ?? 0;
+  if (!Number.isSafeInteger(revision) || revision < 0) {
+    return json({ error: 'Revisione non valida' }, { status: 400 });
+  }
   const completing = Boolean(body.completed);
 
   const client = await pool.connect();
@@ -60,18 +64,18 @@ export async function PUT({ request }) {
     }
 
     const session = await client.query<{ id: string; completed_at: string | null; skipped_reason: string | null; skipped_at: string | null }>(
-      `INSERT INTO workout_sessions (workout_date, workout_type, duration_minutes, cardio_minutes, notes, completed_at, skipped_reason, skipped_at, training_context, updated_at)
+      `INSERT INTO workout_sessions (workout_date, workout_type, duration_minutes, cardio_minutes, notes, completed_at, skipped_reason, skipped_at, training_context, updated_at, edit_revision)
        VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN now() ELSE NULL END,
-         CASE WHEN $6 THEN NULL ELSE $7 END, CASE WHEN $6 THEN NULL WHEN $7 IS NOT NULL THEN now() ELSE NULL END, $8::jsonb, now())
+         CASE WHEN $6 THEN NULL ELSE $7 END, CASE WHEN $6 THEN NULL WHEN $7 IS NOT NULL THEN now() ELSE NULL END, $8::jsonb, now(), $9)
        ON CONFLICT (workout_date) DO UPDATE SET workout_type = EXCLUDED.workout_type,
        duration_minutes = EXCLUDED.duration_minutes, cardio_minutes = EXCLUDED.cardio_minutes,
        notes = EXCLUDED.notes, completed_at = CASE WHEN $6 THEN COALESCE(workout_sessions.completed_at, now()) ELSE NULL END,
        skipped_reason = CASE WHEN $6 THEN NULL ELSE $7 END,
        skipped_at = CASE WHEN $6 THEN NULL WHEN $7 IS NOT NULL THEN now() ELSE NULL END,
-       training_context = COALESCE(EXCLUDED.training_context, workout_sessions.training_context), updated_at = now()
-       WHERE workout_sessions.completed_at IS NULL
+       training_context = COALESCE(EXCLUDED.training_context, workout_sessions.training_context), updated_at = now(), edit_revision = EXCLUDED.edit_revision
+       WHERE workout_sessions.completed_at IS NULL AND workout_sessions.edit_revision <= EXCLUDED.edit_revision
        RETURNING id, completed_at::text, skipped_reason, skipped_at::text`,
-      [body.date, body.type, body.durationMinutes, body.cardioMinutes, body.notes ?? '', completing, skippedReason, body.trainingContext ? JSON.stringify(body.trainingContext) : null]
+      [body.date, body.type, body.durationMinutes, body.cardioMinutes, body.notes ?? '', completing, skippedReason, body.trainingContext ? JSON.stringify(body.trainingContext) : null, revision]
     );
     if (!session.rows[0]) {
       const locked = await client.query<{ completed_at: string | null }>(
@@ -79,6 +83,9 @@ export async function PUT({ request }) {
         [body.date]
       );
       await client.query('COMMIT');
+      if (!locked.rows[0]?.completed_at) {
+        return json({ error: 'Esiste una versione più recente. Ricarica la seduta.' }, { status: 409 });
+      }
       return json({ ok: true, completedAt: locked.rows[0]?.completed_at ?? null, locked: true });
     }
     const sessionId = session.rows[0].id;

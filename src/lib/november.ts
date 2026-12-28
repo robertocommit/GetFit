@@ -70,20 +70,22 @@ export function newTrainingContext(date: string, type: WorkoutType): TrainingCon
   const exercises = isFootBlock ? footBlockExercises(date, type) : novemberExercises(date,type);
   return exercises ? {version:isFootBlock ? footBlockVersion : 'november-2026',exercises,physioApproved:false,symptoms:false,delayedSymptoms:false,painBefore:null,painAfter:null,decisions:{}} : null;
 }
-// A previously registered session always retains its original exercise list and counts.
+// Preserve historical exercises and use the actual set count for each saved exercise.
 export function sessionExercises(session: Session): Exercise[] {
   if (session.trainingContext) return session.trainingContext.exercises;
   const routine = routineFor(session.date, session.type).exercises;
   const known = [...routine, ...workouts.A.exercises, ...workouts.B.exercises, ...workouts.C.exercises, ...cervicalExercises(0)];
   const savedIds = Object.keys(session.logs);
   if (!savedIds.length) return routine;
+  // Some upcoming sessions were pre-filled before the new exercise was added.
+  const editable = !session.completedAt && !session.skippedReason;
   const ids = [
-    ...routine.map(exercise => exercise.id).filter(id => savedIds.includes(id)),
+    ...routine.map(exercise => exercise.id).filter(id => savedIds.includes(id) || (editable && id === 'reverse-crunch')),
     ...savedIds.filter(id => !routine.some(exercise => exercise.id === id))
   ];
   return ids.map(id => {
     const exercise = known.find(item => item.id === id);
-    return { ...(exercise ?? { id, name: id, reps: '', startWeight: null, unit: 'kg', increment: null }), sets: session.logs[id].length };
+    return { ...(exercise ?? { id, name: id, reps: '', startWeight: null, unit: 'kg', increment: null }), sets: session.logs[id]?.length ?? exercise?.sets ?? 1 };
   });
 }
 export function previousExercise(sessions: Session[], date: string, type: WorkoutType, id: string) {

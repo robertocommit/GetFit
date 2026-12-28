@@ -82,6 +82,7 @@ export type TrainingContext = {
 };
 
 export type Session = {
+  editRevision?: number;
   date: string;
   type: WorkoutType;
   completedAt: string | null;
