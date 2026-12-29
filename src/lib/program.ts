@@ -350,9 +350,14 @@ export function monthNumber(startDate: string, date: string) {
   return Math.min(5, Math.floor(weeks / 4) + 1);
 }
 
+export const orsoStart = '2027-01-01';
+export const orsoEnd = '2027-04-01';
+
 export function programEnd(startDate: string) {
   const end = parseLocalDate(startDate);
   end.setMonth(end.getMonth() + 5);
+  // Extend the original cycle when it overlaps the first Orso phase.
+  if (dateKey(end) >= orsoStart && dateKey(end) < orsoEnd) return parseLocalDate(orsoEnd);
   return end;
 }
 

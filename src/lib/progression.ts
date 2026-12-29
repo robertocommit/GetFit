@@ -36,3 +36,15 @@ export function exerciseSuggestion(exercise: Exercise, previous: SetLog[], retur
   }
   return { ...base, message: 'Consolida questo carico. L’aumento viene proposto dopo tutte le serie al massimo delle ripetizioni e fatica 1–2/4 registrata.' };
 }
+
+// A low-rep test is not a suitable starting weight for a longer working set.
+export function orsoSuggestion(exercise: Exercise, previous: SetLog[], returning: boolean) {
+  const logged = previous.filter(l => l.completed && !l.skipped);
+  if (exercise.tracking === 'carry') {
+    return { weight: logged.at(-1)?.weight ?? null, reps: 1, message: '' };
+  }
+  if (exercise.resistanceType !== 'bodyweight' && logged.some(l => l.effort === 4 || (l.reps ?? 0) < (exercise.minReps ?? 0))) {
+    return { weight: null, reps: exercise.minReps ?? null, message: 'Ultima prova al limite o con meno ripetizioni. Verifica un carico più leggero nel riscaldamento.' };
+  }
+  return exerciseSuggestion(exercise, previous, returning);
+}

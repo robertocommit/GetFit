@@ -2,6 +2,8 @@ import type { TrainingContext } from '$lib/types';
 import { validateSession } from '$lib/session-validation';
 import { footBlockVersion } from '$lib/foot-block';
 import { newTrainingContext } from '$lib/november';
+import { preparedJanuary } from '$lib/server/prepared';
+import { orsoVersion } from '$lib/orso';
 import { pool } from '$lib/server/db';
 import { json } from '@sveltejs/kit';
 
@@ -26,8 +28,8 @@ export async function PUT({ request }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const existing = await client.query<{ completed_at: string | null; skipped_reason: string | null; training_context: TrainingContext | null }>(
-      `SELECT completed_at::text, skipped_reason, training_context FROM workout_sessions WHERE workout_date = $1 FOR UPDATE`,
+    const existing = await client.query<{ prepared: boolean; completed_at: string | null; skipped_reason: string | null; training_context: TrainingContext | null }>(
+      `SELECT ${preparedJanuary} AS prepared, completed_at::text, skipped_reason, training_context FROM workout_sessions WHERE workout_date = $1 FOR UPDATE`,
       [body.date]
     );
     if (existing.rows[0]?.completed_at) {
@@ -39,12 +41,17 @@ export async function PUT({ request }) {
       await client.query('ROLLBACK');
       return json({ error: 'Ricarica la seduta per aprire il blocco piedi e caviglie' }, { status: 409 });
     }
+    const replacing = existing.rows[0]?.prepared && plannedContext?.version === orsoVersion;
+    if (plannedContext?.version === orsoVersion && (!existing.rows[0] || replacing) && body.trainingContext?.version !== orsoVersion) {
+      await client.query('ROLLBACK');
+      return json({ error: 'Ricarica la seduta per aprire il Progetto Orso.' }, { status: 409 });
+    }
     // Keep the initial snapshot immutable across future saves and stale clients.
     if (existing.rows[0]?.training_context && !body.trainingContext) {
       await client.query('ROLLBACK');
       return json({ error: 'Ricarica la seduta prima di salvare il nuovo programma' }, { status: 409 });
     }
-    if (body.trainingContext && existing.rows[0] && !existing.rows[0].training_context) {
+    if (body.trainingContext && existing.rows[0] && !existing.rows[0].training_context && !replacing) {
       await client.query('ROLLBACK');
       return json({ error: 'Questa seduta conserva la programmazione già registrata' }, { status: 409 });
     }
@@ -89,6 +96,9 @@ export async function PUT({ request }) {
       return json({ ok: true, completedAt: locked.rows[0]?.completed_at ?? null, locked: true });
     }
     const sessionId = session.rows[0].id;
+    if (replacing) {
+      await client.query('DELETE FROM set_logs WHERE session_id = $1 AND NOT completed AND NOT skipped AND effort IS NULL', [sessionId]);
+    }
     for (const [exerciseId, sets] of Object.entries(body.logs ?? {}) as [string, Record<string, unknown>[]][]) {
       await client.query('DELETE FROM set_logs WHERE session_id = $1 AND exercise_id = $2 AND NOT (set_number = ANY($3::integer[]))', [sessionId, exerciseId, sets.map(set => set.setNumber)]);
       for (const set of sets) {

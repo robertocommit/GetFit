@@ -1,3 +1,4 @@
+import { orsoDate, orsoExercises, orsoVersion } from './orso.ts';
 import { routineFor } from './return-program.ts';
 import { footBlockExercises, footBlockVersion, footBlockWeek } from './foot-block.ts';
 import { parseLocalDate, workoutTypeForDate, workouts } from './program.ts';
@@ -67,8 +68,9 @@ export function novemberExercises(date: string, type: WorkoutType): Exercise[] |
 }
 export function newTrainingContext(date: string, type: WorkoutType): TrainingContext | null {
   const isFootBlock = footBlockWeek(date) !== null && workoutTypeForDate(parseLocalDate(date)) === type;
-  const exercises = isFootBlock ? footBlockExercises(date, type) : novemberExercises(date,type);
-  return exercises ? {version:isFootBlock ? footBlockVersion : 'november-2026',exercises,physioApproved:false,symptoms:false,delayedSymptoms:false,painBefore:null,painAfter:null,decisions:{}} : null;
+  const orso = orsoDate(date, type);
+  const exercises = orso ? orsoExercises(type) : isFootBlock ? footBlockExercises(date, type) : novemberExercises(date,type);
+  return exercises ? {version:orso ? orsoVersion : isFootBlock ? footBlockVersion : 'november-2026',exercises,physioApproved:false,symptoms:false,delayedSymptoms:false,painBefore:null,painAfter:null,decisions:{}} : null;
 }
 // Preserve historical exercises and use the actual set count for each saved exercise.
 export function sessionExercises(session: Session): Exercise[] {

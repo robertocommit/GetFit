@@ -1,4 +1,5 @@
 import type { TrainingContext } from '$lib/types';
+import { preparedJanuary } from './prepared';
 import { query } from '$lib/server/db';
 
 export async function loadAppData() {
@@ -9,7 +10,7 @@ export async function loadAppData() {
     duration_minutes: number | null; cardio_minutes: number | null; notes: string; training_context: TrainingContext | null;
   }>(`SELECT to_char(workout_date, 'YYYY-MM-DD') AS workout_date, edit_revision, workout_type, completed_at::text,
       skipped_reason, skipped_at::text, duration_minutes, cardio_minutes, notes, training_context
-      FROM workout_sessions ORDER BY workout_date`);
+      FROM workout_sessions WHERE NOT ${preparedJanuary} ORDER BY workout_date`);
   const logs = await query<{
     workout_date: string; exercise_id: string; set_number: number; reps: number | null;
     weight: string | null; effort: number | null; completed: boolean; skipped: boolean; hold_seconds: number | null; side: 'left' | 'right' | null;

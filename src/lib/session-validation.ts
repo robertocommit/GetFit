@@ -1,3 +1,4 @@
+import { orsoVersion } from './orso.ts';
 import { cervicalIds, newTrainingContext } from './november.ts';
 import type { Session, TrainingContext } from './types';
 const numberOrNull = (v: unknown, min: number, max = Infinity, integer = false) => v === null || v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max && (!integer || Number.isInteger(v)));
@@ -10,6 +11,7 @@ export function validateSession(body: Session & {completed?: boolean}): string |
     if (['physioApproved','symptoms','delayedSymptoms'].some(k => typeof c[k as keyof TrainingContext] !== 'boolean')) return 'Conferme cervicali non valide';
     if (!numberOrNull(c.painBefore,0,10) || !numberOrNull(c.painAfter,0,10)) return 'Il dolore deve essere tra 0 e 10';
     if (Object.keys(body.logs).some(id => !c.exercises.some(e=>e.id===id))) return 'Esercizio non previsto nella scheda';
+    if (c.version === orsoVersion && c.exercises.some(e => !body.logs[e.id]?.length)) return 'Scheda Orso incompleta';
     for (const d of Object.values(c.decisions)) {
       if (!d || typeof d !== 'object' || ['technique','tolerated','demonstrated'].some(k => k in d && typeof d[k as keyof typeof d] !== 'boolean')) return 'Conferme esercizio non valide';
       if (d.band && (typeof d.band !== 'object' || Object.values(d.band).some(v => typeof v !== 'string' || v.length > 2000))) return 'Configurazione elastico non valida';
@@ -20,6 +22,7 @@ export function validateSession(body: Session & {completed?: boolean}): string |
     for (const l of logs) {
       if (typeof l.completed !== 'boolean' || typeof l.skipped !== 'boolean') return 'Stato della serie non valido';
       if (!numberOrNull(l.reps,0,10000,true) || !numberOrNull(l.weight,0,99999) || !numberOrNull(l.effort,1,4,true) || !numberOrNull(l.holdSeconds,1,3600,true) || !Number.isInteger(l.setNumber) || l.setNumber < 1 || ![null,undefined,'left','right'].includes(l.side)) return 'Valori della serie non validi';
+      if (c?.version === orsoVersion && id === 'neck-iso' && (l.weight != null || (l.completed && !l.reps))) return 'Verifica i secondi della tenuta cervicale';
       if (cervicalIds.includes(id)) {
         if (!c || l.weight !== null) return 'Il carico cervicale numerico deve restare nullo';
         if (l.completed && !l.skipped) {
@@ -31,7 +34,7 @@ export function validateSession(body: Session & {completed?: boolean}): string |
   if (body.completed && c) {
     for (const e of c.exercises) {
       const logs = body.logs[e.id];
-      if (!logs?.length || logs.length < e.sets * (e.target?.perSide ? 2 : 1) || !logs.every(l => l.completed || l.skipped)) return 'Completa o escludi ogni serie prima di chiudere';
+      if (!logs?.length || (c.version !== orsoVersion && logs.length < e.sets * (e.target?.perSide ? 2 : 1)) || !logs.every(l => l.completed || l.skipped)) return 'Completa o escludi ogni serie prima di chiudere';
       if (e.id === 'band-neck-lateral' && !['left','right'].every(side => logs.filter(l => l.side === side).length >= e.sets)) return 'Registra entrambi i lati';
     }
   }

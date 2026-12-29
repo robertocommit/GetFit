@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 310">
+<title>Mani al petto · Spingi in avanti</title>
+<rect width="560" height="310" fill="#faf9f2"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M30 249H530" stroke="#ced8c9" stroke-width="2"/>
+<path d="M258 139h40m-14 -14 14 14-14 14" stroke="#60946b" stroke-width="5"/>
+<path d="M34 49v180M314 49v180" stroke="#21372f" stroke-width="9"/><path d="M128 145L105 237M148 145L170 237" stroke="#21372f" stroke-width="21"/><path d="M138 69v22" stroke="#c78964" stroke-width="17"/><circle cx="138" cy="59" r="17" fill="#c78964"/><path d="M125 52q8 -12 23 -6" stroke="#21372f" stroke-width="10"/><path d="M138 94v53" stroke="#60946b" stroke-width="49"/><path d="M114 95l-7 40 31 -22M162 95l7 40 -31 -22" stroke="#c78964" stroke-width="13"/><path d="M34 113H138" stroke="#21372f" stroke-width="4"/><circle cx="138" cy="113" r="9" fill="#c78964"/><path d="M410 145l-20 92M410 145l20 92" stroke="#21372f" stroke-width="21"/><path d="M410 69v22" stroke="#c78964" stroke-width="17"/><circle cx="410" cy="59" r="17" fill="#c78964"/><path d="M397 52q8 -12 23 -6" stroke="#21372f" stroke-width="10"/><path d="M410 94v53" stroke="#60946b" stroke-width="38"/><path d="M410 95L498 100" stroke="#c78964" stroke-width="13"/><path d="M314 113L498 100" stroke="#21372f" stroke-width="4"/><circle cx="498" cy="100" r="9" fill="#c78964"/>
+</g>
+<g fill="#21372f" font-family="sans-serif" font-size="17" font-weight="bold" text-anchor="middle">
+<text x="140" y="286">Mani al petto</text><text x="420" y="286">Spingi in avanti</text>
+</g></svg>

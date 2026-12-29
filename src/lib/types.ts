@@ -67,7 +67,7 @@ export type BandSetup = {
 };
 
 export type TrainingContext = {
-  version: 'november-2026' | 'foot-block-2026-12';
+  version: 'orso-2027-q1' | 'november-2026' | 'foot-block-2026-12';
   exercises: Exercise[];
   physioApproved: boolean;
   symptoms: boolean;

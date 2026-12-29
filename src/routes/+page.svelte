@@ -1,20 +1,23 @@
 <script lang="ts">
   import { BookOpen, CalendarDays, ChartNoAxesColumnIncreasing, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Dumbbell, EllipsisVertical, Footprints, History, Home, Lightbulb, LoaderCircle, LockKeyhole, Minus, Play, Plus, RotateCcw, Settings, Swords, Target, TriangleAlert, Wind, Wrench, X } from '@lucide/svelte';
   import { goto } from '$app/navigation';
-  import { exerciseGuides, monthNumber, monthThemes, parseLocalDate, programEnd, schedule, workouts } from '$lib/program';
+  import { exerciseGuides, monthNumber, monthThemes, orsoEnd, orsoStart, parseLocalDate, programEnd, schedule, workouts } from '$lib/program';
   import ExerciseEffort from '$lib/components/ExerciseEffort.svelte';
   import ExcludeExerciseDialog from '$lib/components/ExcludeExerciseDialog.svelte';
   import { effortLevel, effortTrackStyle } from '$lib/effort';
   import CervicalExerciseControls from '$lib/components/CervicalExerciseControls.svelte';
   import { cervicalGuides } from '$lib/cervical-guides';
   import { newTrainingContext, novemberWeek, previousExercise, runTarget, seedLogs, sessionExercises } from '$lib/november';
-  import { exerciseSuggestion } from '$lib/progression';
+  import OrsoProgress from '$lib/components/OrsoProgress.svelte';
+  import { orsoDate, orsoDetails, orsoVersion, warmup } from '$lib/orso';
+  import { orsoGuides } from '$lib/orso-guides';
+  import { exerciseSuggestion, orsoSuggestion } from '$lib/progression';
   import type { ActivityLog, ActivityType, Exercise, Session, SetLog, SkipReason, WorkoutType } from '$lib/types';
 
   import { routineFor } from '$lib/return-program';
   import { footBlockSession, footBlockStepDownId, footBlockVersion, footBlockWeek, footGuides } from '$lib/foot-block';
 
-  const allGuides = { ...exerciseGuides, ...cervicalGuides, ...footGuides };
+  const allGuides = { ...exerciseGuides, ...cervicalGuides, ...footGuides, ...orsoGuides };
 
   let { data, initialWorkoutDate = null } = $props<{ data: any; initialWorkoutDate?: string | null }>();
   type ContributionStatus = 'outside' | 'rest' | 'completed' | 'partial' | 'missed' | 'skipped' | 'scheduled';
@@ -87,6 +90,7 @@
   let tab = $state<'home' | 'calendar' | 'progress'>('home');
   let startDate = $state(initialStartDate());
   let activeSession = $state<Session | null>(null);
+  let isOrso = $derived(activeSession?.trainingContext?.version === orsoVersion);
   let saving = $state(false);
   let finishing = $state(false);
   let workoutSkipping = $state(false);
@@ -462,6 +466,12 @@
     const gapDays = previousSession
       ? Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${previousSession.date}T00:00:00Z`)) / 86400000)
       : 0;
+    if (orsoDate(date, type)) {
+      const recent = exerciseHistory(exercise.id, date)[0];
+      const prior = previousSession?.trainingContext?.version === orsoVersion ? previousSession : recent;
+      const gap = prior ? (Date.parse(date) - Date.parse(prior.date)) / 86400000 : 0;
+      return orsoSuggestion(exercise, prior?.logs[exercise.id] ?? [], gap >= 10);
+    }
     const prescription = exercise.prescription;
     const prescribedWeight = prescription && date >= prescription.fromDate
       && (!previousSession || previousSession.date < prescription.fromDate)
@@ -470,6 +480,9 @@
   }
 
   function workoutDetails(date: string, type: WorkoutType, session?: Session | null) {
+    if (session ? session.trainingContext?.version === orsoVersion : orsoDate(date, type)) {
+      return { ...orsoDetails[type], cardio: 'Conta solo l’allenamento. La sauna resta esclusa.' };
+    }
     return (session ? session.trainingContext?.version === footBlockVersion : footBlockWeek(date) !== null)
       ? footBlockSession(type) : routineFor(date, type);
   }
@@ -487,7 +500,7 @@
     const local = readDraft(date, type);
     const savedDraft = existing?.completedAt || existing?.skippedReason ||
       (local?.editRevision ?? 0) < (existing?.editRevision ?? 0) ? null : local;
-    const draft = !existing && plannedContext?.version === footBlockVersion && savedDraft?.trainingContext?.version !== footBlockVersion
+    const draft = !existing && (plannedContext?.version === footBlockVersion || plannedContext?.version === orsoVersion) && savedDraft?.trainingContext?.version !== plannedContext.version
       ? null : savedDraft;
     const context = existing ? existing.trainingContext ?? null : draft?.trainingContext ?? plannedContext;
     const exercises = existing ? sessionExercises(existing) : context?.exercises ?? routineFor(date, type).exercises;
@@ -501,6 +514,17 @@
     }
     for (const exercise of exercises) {
       const saved = existing?.logs[exercise.id] ?? [];
+      if (context?.version === orsoVersion) {
+        const sets = seedLogs(exercise);
+        if (!exercise.tracking || exercise.tracking === 'carry') {
+          const { weight, reps } = suggestionFor(type, exercise, date);
+          for (const set of sets) Object.assign(set, { weight, reps });
+        } else if (exercise.id === 'chin-nod' || exercise.id === 'neck-iso') {
+          for (const set of sets) Object.assign(set, { reps: null, holdSeconds: null });
+        }
+        logs[exercise.id] = saved.length ? saved.map(set => ({ ...set })) : sets;
+        continue;
+      }
       if (context) {
         const previousSession = previousExercise(Object.values(sessions),date,type,exercise.id);
         logs[exercise.id] = saved.length ? saved.map(set=>({...set})) : seedLogs(exercise, context.version === footBlockVersion ? undefined : previousSession?.logs[exercise.id]);
@@ -681,8 +705,19 @@
     queueAutoSave();
   }
 
-  function toggleSet(set: SetLog) {
+  function restoreSet(set: SetLog) {
+    if (!activeSession || activeSession.completedAt || activeSession.skippedReason) return;
+    set.skipped = false;
+    queueAutoSave();
+  }
+
+  function toggleSet(set: SetLog, id?: string) {
     if (!activeSession || activeSession.completedAt || activeSession.skippedReason || set.skipped) return;
+    if (isOrso && !set.completed && (id === 'chin-nod' || id === 'neck-iso')
+      && (!set.reps || (id === 'chin-nod' && !set.holdSeconds))) {
+      showToast('Inserisci la durata e le eventuali ripetizioni concordate oppure escludi l’esercizio.');
+      return;
+    }
     set.completed = !set.completed;
     queueAutoSave(0);
   }
@@ -726,6 +761,18 @@
 
   function modeFor(exercise: Exercise) {
     return exercise.tracking ?? 'strength';
+  }
+
+  function wrapUpWorkout() {
+    if (!activeSession || activeSession.completedAt || activeSession.skippedReason || !isOrso) return;
+    const remaining = Object.values(activeSession.logs).flat().filter(set => !set.completed && !set.skipped);
+    if (!remaining.length || !window.confirm(`Escludere le ${remaining.length} serie e attività rimaste? Le serie completate saranno conservate. Potrai controllare tutto prima di chiudere.`)) return;
+    for (const set of remaining) {
+      set.skipped = true;
+      set.effort = null;
+    }
+    queueAutoSave(0);
+    document.getElementById('workout-summary')?.scrollIntoView();
   }
 
   function nextRevision(session: Session) {
@@ -830,7 +877,7 @@
     activeSession = null;
     exerciseMenu = null;
     pendingExclusion = null;
-    await goto('/');
+    await goto('/', { invalidateAll: true });
   }
 
   async function updateStartDate(value: string) {
@@ -969,8 +1016,8 @@
   {#if tab === 'home'}
     <main class="space-y-5 px-5">
       <section class="pt-3">
-        <p class="eyebrow">Il tuo percorso · mese {currentMonth} di 5</p>
-        <h1 class="mt-2 max-w-sm text-[2.6rem] font-extrabold leading-[0.98] tracking-[-0.065em]">Costanza, non perfezione.</h1>
+        <p class="eyebrow">{todayKey >= orsoStart && todayKey < orsoEnd ? 'Progetto Orso · Ticinallo 2028' : 'Il tuo percorso · mese ' + currentMonth}</p>
+        <h1 class="mt-2 max-w-sm text-[2.6rem] font-extrabold leading-[0.98] tracking-[-0.065em]">{todayKey >= orsoStart && todayKey < orsoEnd ? 'Forza e resistenza' : 'Costanza, non perfezione.'}</h1>
         <div class="mt-5 h-2 overflow-hidden rounded-full bg-black/[0.06]">
           <div class="h-full rounded-full bg-moss transition-all" style={`width: ${progressPercent}%`}></div>
         </div>
@@ -1021,13 +1068,20 @@
       <h1 class="mt-2 text-4xl font-extrabold tracking-[-0.06em]">Calendario</h1>
       <p class="mt-2 text-sm leading-6 text-muted">Palestra: mar A · gio B · sab C<br />Corsa: lun · mer · ven · Wing Chun: lun · mer dalla seconda settimana</p>
 
+      {#if plan.some(item => orsoDate(item.date, item.type))}
+        <button class="mt-4 rounded-xl bg-ink px-4 py-3 text-sm font-bold text-white" onclick={() => document.getElementById('orso-plan')?.scrollIntoView()}>Progetto Orso · gennaio–marzo 2027 ↓</button>
+      {/if}
       <div class="mt-7 space-y-3">
         {#each plan as item, index}
           {@const complete = Boolean(sessions[item.date]?.completedAt)}
           {@const skippedReason = sessions[item.date]?.skippedReason ?? null}
           {@const past = item.date < todayKey}
           {@const month = monthNumber(startDate, item.date)}
-          {#if index === 0 || monthNumber(startDate, plan[index - 1].date) !== month}
+          {#if orsoDate(item.date, item.type)}
+            {#if !index || plan[index - 1].date.slice(0,7) !== item.date.slice(0,7)}
+              <h2 id={!index || plan[index-1].date < orsoStart ? 'orso-plan' : undefined} class="eyebrow scroll-mt-5 pt-5">Progetto Orso · {['Gennaio','Febbraio','Marzo'][Number(item.date.slice(5,7)) - 1]} 2027</h2>
+            {/if}
+          {:else if index === 0 || monthNumber(startDate, plan[index - 1].date) !== month}
             <div class="flex items-center gap-3 pb-1 pt-5 first:pt-0">
               <p class="eyebrow">Mese {month} · {monthThemes[month - 1].title}</p><span class="h-px flex-1 bg-black/10"></span>
             </div>
@@ -1046,6 +1100,7 @@
     <main class="px-5">
       <p class="eyebrow pt-3">Il lavoro fatto</p>
       <h1 class="mt-2 text-4xl font-extrabold tracking-[-0.06em]">Progressi</h1>
+      <OrsoProgress sessions={Object.values(sessions)} />
 
       <section class="card mt-7 p-6">
         <div class="flex items-end justify-between gap-4"><div><p class="eyebrow">Sedute svolte</p><p class="mt-2 text-4xl font-extrabold tracking-[-0.06em]">{completedDueCount} <span class="text-xl text-muted">su {dueWorkouts.length}</span></p></div><p class="rounded-full bg-lime/40 px-3 py-1.5 text-sm font-bold">{progressPercent}%</p></div>
@@ -1129,6 +1184,15 @@
       <header class="sticky top-0 z-10 flex items-center justify-between border-b border-black/[0.05] bg-cream/95 px-5 py-4 backdrop-blur">
         <button class="icon-button" onclick={closeWorkout} aria-label="Chiudi"><ChevronLeft size={21} /></button>
         <div class="text-center"><p class="eyebrow">Seduta {activeSession.type}</p><p class="text-sm font-bold capitalize">{formatDate(activeSession.date)}</p></div>
+        {#if isOrso && sessionStartedAt !== null && !activeSession.skippedReason && !activeSession.completedAt}
+          <div class="rounded-xl px-2 py-1 text-center {elapsedSeconds >= 3300 ? 'bg-amber-100 text-amber-900' : 'bg-ink text-white'}">
+            <p class="text-[0.6rem] font-semibold uppercase">{elapsedSeconds >= 3600 ? 'Oltre 60 min' : 'Restano'}</p>
+            <p role="timer" class="font-mono text-lg font-bold">{elapsedSeconds >= 3600 ? '+' : ''}{elapsedSeconds === 0 ? '60:00' : formatElapsed(Math.abs(3600 - elapsedSeconds))}</p>
+          </div>
+        {/if}
+        {#if isOrso && sessionStartedAt !== null && elapsedSeconds >= 3300 && !sessionIsComplete(activeSession) && !activeSession.skippedReason && !activeSession.completedAt}
+          <button class="rounded-xl bg-ink px-2 py-3 text-xs font-bold text-white" onclick={wrapUpWorkout}>Termina</button>
+        {/if}
         <div class="grid h-11 w-11 place-items-center" aria-live="polite">
           {#if autoSaveStatus === 'pending' || autoSaveStatus === 'saving'}
             <LoaderCircle class="animate-spin text-muted/60" size={18} aria-label="Salvataggio in corso" />
@@ -1141,6 +1205,7 @@
       </header>
 
       <main class="px-5 pt-6">
+        {#if isOrso}<p class="eyebrow mb-2">Progetto Orso · Ticinallo 2028</p>{/if}
         <h1 class="text-4xl font-extrabold tracking-[-0.06em]">{workoutDetails(activeSession.date, activeSession.type, activeSession).title}</h1>
         <p class="mt-2 text-sm text-muted">{workoutDetails(activeSession.date, activeSession.type, activeSession).focus}</p>
 
@@ -1178,19 +1243,45 @@
           </section>
         {/if}
 
+        {#if isOrso}
+          <p class="mt-4 text-sm leading-6 text-moss">60 min, sauna esclusa. Alterna {orsoDetails[activeSession.type].pair.toLowerCase()} per risparmiare tempo. Se serve, riduci una serie accessoria.</p>
+        {/if}
         {#if !activeSession.completedAt && !activeSession.skippedReason && !sessionIsComplete(activeSession)}
           {#if sessionStartedAt === null}
             <button class="mt-6 flex w-full items-center justify-center gap-2 rounded-2xl bg-ink py-4 font-bold text-white shadow-card transition active:scale-[0.99]" onclick={startWorkout}><Play size={18} fill="currentColor" /> Inizia allenamento</button>
           {:else}
             <section class="card mt-6 flex items-center justify-between px-5 py-4">
-              <div><p class="eyebrow">Tempo allenamento</p><p class="mt-1 text-xs text-muted">Il contatore si fermerà al completamento.</p></div>
+              <div><p class="eyebrow">Tempo allenamento</p><p class="mt-1 text-xs text-muted">{isOrso && elapsedSeconds >= 3600 ? 'Hai raggiunto i 60 minuti. Chiudi quando sei pronto.' : 'Il contatore si fermerà al completamento.'}</p></div>
               <p class="font-mono text-2xl font-extrabold tracking-[-0.04em] tabular-nums">{formatElapsed(elapsedSeconds)}</p>
             </section>
           {/if}
         {/if}
 
+        {#if isOrso}
+          <section class="card mt-5 p-4">
+            <p class="eyebrow">Riscaldamento · 5 min</p>
+            <h2 class="mt-1 text-xl font-bold">Piedi e caviglie</h2>
+            {#each warmup as item, i}
+              {@const set = activeSession.logs[item.id][0]}
+              <div class="mt-3 flex items-center gap-2">
+                <button class="flex min-h-12 flex-1 items-center gap-2 rounded-xl p-2 text-left text-sm {set.completed ? 'bg-moss text-white' : 'bg-cream'}" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason || set.skipped)} aria-pressed={set.completed} onclick={() => toggleSet(set)}>
+                  {#if set.completed}<Check size={16} />{/if}<span><b>{item.name}</b><span class="block text-xs">{set.skipped ? 'Escluso' : item.reps}</span></span>
+                </button>
+                <button class="icon-button" aria-label={`Guida per ${item.name}`} onclick={() => activeGuide = { type: activeSession!.type, exercise:item, exerciseId:item.id, index:i }}><BookOpen size={17} /></button>
+                {#if !activeSession.completedAt && !activeSession.skippedReason}
+                  <button class="icon-button" id={`exercise-options-${item.id}`} aria-label={`${set.skipped ? 'Ripristina' : 'Escludi'} ${item.name}`} onclick={() => requestExerciseExclusion(item)}>{#if set.skipped}<RotateCcw size={16} />{:else}<X size={16} />{/if}</button>
+                {/if}
+              </div>
+            {/each}
+            {#if activeSession.type !== 'C'}
+              <p class="eyebrow mt-5">Collo · facoltativo</p>
+              <p class="mt-1 text-xs leading-5 text-muted">Solo movimenti già concordati con il fisioterapista. Se la rigidità aumenta, fermati. Puoi escludere l’esercizio dal menu della scheda.</p>
+              <button class="mt-2 text-sm font-bold text-moss underline" onclick={() => document.getElementById('orso-neck')?.scrollIntoView()}>Vai al collo</button>
+            {/if}
+          </section>
+        {/if}
         <div class="mt-7 space-y-4">
-          {#each sessionExercises(activeSession) as exercise, exerciseIndex}
+          {#each sessionExercises(activeSession).filter(e => !isOrso || e.tracking !== 'mobility') as exercise, exerciseIndex}
             {@const exerciseMode = modeFor(exercise)}
             {@const exerciseLogs = activeSession.logs[exercise.id]}
             {@const exerciseSkipped = exerciseLogs.every((set) => set.skipped)}
@@ -1198,7 +1289,7 @@
             {@const curlReference = exercise.id === 'feet-curl' && activeSession.trainingContext?.exercises.some(item => item.id === footBlockStepDownId)
               ? latestLogs(exercise.id, activeSession.date)?.findLast(set => set.completed && !set.skipped && set.weight !== null)?.weight
               : undefined}
-            <section class="card overflow-hidden {exerciseSkipped ? 'opacity-70' : ''}">
+            <section id={isOrso && ['neck-iso','chin-nod'].includes(exercise.id) ? 'orso-neck' : undefined} class="card scroll-mt-24 overflow-hidden {exerciseSkipped ? 'opacity-70' : ''}">
               <header class="p-4">
                 <div class="flex items-start justify-between gap-3">
                   <div class="flex min-w-0 items-baseline gap-3 pt-2">
@@ -1219,11 +1310,11 @@
                   <button type="button" class="flex min-h-11 items-center justify-center gap-2 rounded-xl px-2 text-xs font-semibold text-muted transition hover:bg-cream active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-moss" onclick={() => historyExercise = { exercise, beforeDate: activeSession!.date }} aria-label={`Storico di ${exercise.name}`}><History size={16} /> Storico</button>
                 </div>
               </header>
-              {#if exerciseMode === 'strength' && exercise.resistanceType !== 'bodyweight' && !activeSession.trainingContext && !activeSession.completedAt && !activeSession.skippedReason}
+              {#if exerciseMode === 'strength' && exercise.resistanceType !== 'bodyweight' && (isOrso || !activeSession.trainingContext) && !activeSession.completedAt && !activeSession.skippedReason}
                 <p class="px-5 pb-3 text-xs leading-5 text-moss">{suggestionFor(activeSession.type, exercise, activeSession.date).message}</p>
               {/if}
-              {#if activeSession.trainingContext?.version === footBlockVersion || exerciseMode === 'strength'}<p class="px-5 pb-2 text-sm font-semibold text-moss">{exerciseLogs.length} serie · {exercise.reps}</p>{/if}
-              {#if exercise.note && exerciseMode !== 'cervical'}<p class="px-5 pb-3 text-xs leading-5 text-muted">{exercise.note}{#if curlReference != null} Ultimo carico registrato: {curlReference} kg.{/if}</p>{/if}
+              {#if activeSession.trainingContext?.version === footBlockVersion || isOrso || exerciseMode === 'strength'}<p class="px-5 pb-2 text-sm font-semibold text-moss">{exerciseLogs.length} serie · {exercise.reps}</p>{/if}
+              {#if exercise.note && (isOrso || exerciseMode !== 'cervical')}<p class="px-5 pb-3 text-xs leading-5 text-muted">{exercise.note}{#if curlReference != null} Ultimo carico registrato: {curlReference} kg.{/if}</p>{/if}
               {#if exerciseSkipped}<div class="mx-4 mb-3 flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800"><span>Escluso da questa seduta.</span><button type="button" class="min-h-11 px-2 underline underline-offset-4 disabled:opacity-40" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason)} onclick={() => toggleExerciseSkipped(exercise.id)}>Ripristina</button></div>{/if}
               <div class="border-t border-black/[0.05] p-4">
                 {#if exerciseMode === 'cervical' && activeSession.trainingContext}
@@ -1256,14 +1347,14 @@
                     <span class="block text-center text-[0.62rem] font-bold uppercase tracking-wider text-muted">Durata per ogni tenuta · secondi</span>
                     <div class="mx-auto mt-1 flex max-w-48 items-center gap-1">
                       <button class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white disabled:opacity-35" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason) || exerciseSkipped} onclick={() => adjustAll(exercise.id, 'reps', -5)} aria-label="Riduci durata"><Minus size={13} /></button>
-                      <input class="min-w-0 w-full bg-transparent text-center text-base font-bold outline-none disabled:opacity-60" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason) || exerciseSkipped} type="number" placeholder="20" value={exerciseLogs[0]?.reps ?? ''} oninput={(event) => inputForAll(exercise.id, 'reps', event)} aria-label="Secondi per ogni tenuta" />
+                      <input class="min-w-0 w-full bg-transparent text-center text-base font-bold outline-none disabled:opacity-60" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason) || exerciseSkipped} type="number" placeholder="—" value={exerciseLogs[0]?.reps ?? ''} oninput={(event) => inputForAll(exercise.id, 'reps', event)} aria-label="Secondi per ogni tenuta" />
                       <button class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white disabled:opacity-35" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason) || exerciseSkipped} onclick={() => adjustAll(exercise.id, 'reps', 5)} aria-label="Aumenta durata"><Plus size={13} /></button>
                     </div>
                   </div>
                 {:else if exerciseMode === 'carry'}
                   <label class="block rounded-2xl bg-cream p-3">
                     <span class="block text-center text-[0.62rem] font-bold uppercase tracking-wider text-muted">Carico facoltativo · {exercise.unit}</span>
-                    <input class="mt-1 w-full bg-transparent text-center text-base font-bold outline-none disabled:opacity-60" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason) || exerciseSkipped} type="number" step="0.5" placeholder="Non indicato" value={exerciseLogs[0]?.weight ?? ''} oninput={(event) => inputForAll(exercise.id, 'weight', event)} aria-label="Carico farmer carry per tutti i giri" />
+                    <input class="mt-1 w-full bg-transparent text-center text-base font-bold outline-none disabled:opacity-60" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason) || exerciseSkipped} type="number" step="0.5" placeholder="Non indicato" value={exerciseLogs[0]?.weight ?? ''} oninput={(event) => inputForAll(exercise.id, 'weight', event)} aria-label={`Carico ${exercise.name.toLowerCase()} per tutti i giri`} />
                   </label>
                 {:else}
                   <p class="rounded-2xl bg-cream p-3 text-center text-sm text-muted">Nessun peso o numero di ripetizioni da inserire.</p>
@@ -1271,14 +1362,14 @@
 
                 <div class="mt-3 grid grid-cols-2 gap-2">
                   {#each exerciseLogs as set}
-                    <button class="flex min-h-11 items-center justify-center gap-2 rounded-2xl px-3 font-bold transition disabled:cursor-default {set.completed ? 'bg-moss text-white' : 'bg-cream text-ink'}" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason) || exerciseSkipped} onclick={() => toggleSet(set)} aria-label={`Completa ${exerciseMode === 'carry' ? 'giro' : 'serie'} ${set.setNumber}`}>
+                    <button class="flex min-h-11 items-center justify-center gap-2 rounded-2xl px-3 font-bold transition disabled:cursor-default {set.completed ? 'bg-moss text-white' : 'bg-cream text-ink'}" disabled={Boolean(activeSession.completedAt || activeSession.skippedReason) || exerciseSkipped} onclick={() => set.skipped ? restoreSet(set) : toggleSet(set, exercise.id)} aria-label={`${set.skipped ? 'Ripristina' : 'Completa'} ${exerciseMode === 'carry' ? 'giro' : 'serie'} ${set.setNumber}`}>
                       <span class="grid h-6 w-6 place-items-center rounded-full {set.completed ? 'bg-white/20' : 'bg-white'}">{#if set.completed}<Check size={14} />{:else}<span class="text-xs">{set.setNumber}</span>{/if}</span>
-                      {set.side === 'left' ? 'Sinistra ·' : set.side === 'right' ? 'Destra ·' : ''} {exerciseMode === 'carry' ? 'Giro' : exerciseMode === 'mobility' ? 'Sequenza' : exerciseMode === 'timed' ? 'Tenuta' : 'Serie'} {set.setNumber}
+                      {set.skipped && !exerciseSkipped ? 'Ripristina ' : ''}{set.side === 'left' ? 'Sinistra ·' : set.side === 'right' ? 'Destra ·' : ''} {exerciseMode === 'carry' ? 'Giro' : exerciseMode === 'mobility' ? 'Sequenza' : exerciseMode === 'timed' ? 'Tenuta' : 'Serie'} {set.setNumber}
                     </button>
                   {/each}
                 </div>
-                {#if exerciseMode !== 'cervical' && !activeSession.completedAt && !activeSession.skippedReason && !exerciseSkipped}
-                  {@const minimum = activeSession.trainingContext ? exercise.sets : 1}
+                {#if (isOrso || exerciseMode !== 'cervical') && !activeSession.completedAt && !activeSession.skippedReason && !exerciseSkipped}
+                  {@const minimum = activeSession.trainingContext && !isOrso ? exercise.sets : 1}
                   {@const unit = setUnitLabel(exercise)}
                   <div class="mt-2 flex gap-2">
                     <button class="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-2xl border border-dashed border-black/15 text-xs font-bold text-muted disabled:opacity-40" disabled={exerciseLogs.length >= 100} onclick={() => addSet(exercise.id)} aria-label={`Aggiungi ${unit} a ${exercise.name}`}><Plus size={14} /> Aggiungi {unit}</button>
@@ -1296,7 +1387,7 @@
           </section>
         {/if}
 
-        <section class="card mt-4 p-5">
+        <section id="workout-summary" class="card mt-4 scroll-mt-24 p-5">
           <h2 class="font-bold">Chiusura seduta</h2>
           <p class="mt-1 text-xs leading-5 text-muted">Tutto facoltativo. Il tempo totale viene calcolato automaticamente se lo lasci vuoto. {workoutDetails(activeSession.date, activeSession.type, activeSession).cardio}</p>
           <div class="mt-4 grid grid-cols-2 gap-3">
@@ -1433,7 +1524,7 @@
       <div class="flex items-center justify-between"><div><p class="eyebrow">Impostazioni</p><h2 class="mt-1 text-2xl font-extrabold tracking-[-0.05em]">Il tuo programma</h2></div><button class="icon-button" onclick={() => infoOpen = false} aria-label="Chiudi"><X size={19} /></button></div>
       <label class="mt-6 block"><span class="text-sm font-bold">Data di partenza</span><input class="mt-2 w-full rounded-2xl border border-black/10 bg-cream p-4 font-semibold outline-none focus:border-moss" type="date" value={startDate} onchange={(e) => updateStartDate(e.currentTarget.value)} /></label>
       <div class="mt-5 rounded-2xl bg-lime/30 p-4 text-sm leading-6"><strong>Fine prevista:</strong> {new Intl.DateTimeFormat('it-IT', { day: 'numeric', month: 'long', year: 'numeric' }).format(programEnd(startDate))}</div>
-      <div class="mt-5 space-y-3 text-sm leading-6 text-muted"><p><strong class="text-ink">Niente massimali.</strong> Interrompi la serie se la tecnica peggiora.</p><p><strong class="text-ink">Progressione.</strong> Aumenta il peso dopo il massimo delle ripetizioni in tutte le serie con fatica 1–2/4. Dopo almeno 10 giorni senza quella seduta, riparti dall’ultimo carico e verifica come ti senti.</p><p><strong class="text-ink">Collo.</strong> Mese 1 solo isometrie; dal mese 2 banda leggerissima se tutto è tranquillo.</p></div>
+      <div class="mt-5 space-y-3 text-sm leading-6 text-muted"><p><strong class="text-ink">Niente massimali.</strong> Interrompi la serie se la tecnica peggiora.</p><p><strong class="text-ink">Progressione.</strong> Aumenta il peso dopo il massimo delle ripetizioni in tutte le serie con fatica 1–2/4. Dopo almeno 10 giorni senza quella seduta, riparti dall’ultimo carico e verifica come ti senti.</p><p><strong class="text-ink">Collo.</strong> Segui solo gli esercizi e la dose concordati con il fisioterapista.</p></div>
     </section>
   </div>
 {/if}
@@ -1470,7 +1561,7 @@
           </div>
         {/if}
 
-        <p class="eyebrow mt-6">Seduta {activeGuide.type} · esercizio {activeGuide.index + 1}</p>
+        <p class="eyebrow mt-6">Seduta {activeGuide.type} · {isOrso && guideExercise.tracking === 'mobility' ? 'riscaldamento' : 'esercizio ' + (activeGuide.index + 1)}</p>
         <h1 class="mt-2 text-4xl font-extrabold tracking-[-0.06em]">{guideExercise.name}</h1>
         {#if guideExercise.technicalName}<p class="mt-2 text-sm text-muted">{guideExercise.technicalName} · {guideExercise.muscles}</p>{/if}
         <p class="mt-2 text-sm font-semibold text-moss">{guideExercise.sets} serie · {guideExercise.reps}</p>

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 310">
+<title>Peso su un lato · Cambia mano</title>
+<rect width="560" height="310" fill="#faf9f2"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M30 249H530" stroke="#ced8c9" stroke-width="2"/>
+<path d="M258 139h40m-14 -14 14 14-14 14" stroke="#60946b" stroke-width="5"/>
+<path d="M130 145L107 237M150 145L169 237" stroke="#21372f" stroke-width="21"/><path d="M140 69v22" stroke="#c78964" stroke-width="17"/><circle cx="140" cy="59" r="17" fill="#c78964"/><path d="M127 52q8 -12 23 -6" stroke="#21372f" stroke-width="10"/><path d="M140 94v53" stroke="#60946b" stroke-width="49"/><path d="M116 95L97 178M164 95L181 165" stroke="#c78964" stroke-width="13"/><g transform="translate(97 179) rotate(0)"><path d="M-17 0h34" stroke="#21372f" stroke-width="7"/><path d="M-17 -10v20M17 -10v20" stroke="#21372f" stroke-width="11"/><circle cx="0" cy="0" r="6" fill="#c78964"/></g><path d="M410 145L393 237M430 145L455 237" stroke="#21372f" stroke-width="21"/><path d="M420 69v22" stroke="#c78964" stroke-width="17"/><circle cx="420" cy="59" r="17" fill="#c78964"/><path d="M407 52q8 -12 23 -6" stroke="#21372f" stroke-width="10"/><path d="M420 94v53" stroke="#60946b" stroke-width="49"/><path d="M396 95L378 165M444 95L461 178" stroke="#c78964" stroke-width="13"/><g transform="translate(461 179) rotate(0)"><path d="M-17 0h34" stroke="#21372f" stroke-width="7"/><path d="M-17 -10v20M17 -10v20" stroke="#21372f" stroke-width="11"/><circle cx="0" cy="0" r="6" fill="#c78964"/></g>
+</g>
+<g fill="#21372f" font-family="sans-serif" font-size="17" font-weight="bold" text-anchor="middle">
+<text x="140" y="286">Peso su un lato</text><text x="420" y="286">Cambia mano</text>
+</g></svg>
