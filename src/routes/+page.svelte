@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BookOpen, CalendarDays, ChartNoAxesColumnIncreasing, Check, ChevronLeft, ChevronRight, CircleAlert, CircleCheck, Dumbbell, EllipsisVertical, Footprints, History, Home, Lightbulb, LoaderCircle, LockKeyhole, Minus, Play, Plus, RotateCcw, Settings, Swords, Target, TriangleAlert, Wind, Wrench, X } from '@lucide/svelte';
+  import { stretchDay, clock, tests } from '$lib/stretch';
   import { goto } from '$app/navigation';
   import { exerciseGuides, monthNumber, monthThemes, orsoEnd, orsoStart, parseLocalDate, programEnd, schedule, workouts } from '$lib/program';
   import ExerciseEffort from '$lib/components/ExerciseEffort.svelte';
@@ -120,10 +121,15 @@
 
   const today = new Date();
   const todayKey = localKey(today);
+  const stretching = (date: string) => stretchDay(date) && !sessions[date];
+  const stretchDates = $derived(new Set(data.stretches.map((s: {date:string}) => s.date)));
+  const sessionDone = (date: string) => stretching(date) ? stretchDates.has(date) : Boolean(sessions[date]?.completedAt);
+  const january = todayKey.startsWith('2027-01');
   let plan = $derived(schedule(startDate));
+  const stretchCount = $derived(plan.filter(p => stretching(p.date)).length);
   let dueWorkouts = $derived(plan.filter((item) => item.date <= todayKey));
-  let completedDueCount = $derived(dueWorkouts.filter((item) => sessions[item.date]?.completedAt).length);
-  let skippedDueCount = $derived(dueWorkouts.filter((item) => !sessions[item.date]?.completedAt && sessions[item.date]?.skippedReason).length);
+  let completedDueCount = $derived(dueWorkouts.filter((item) => sessionDone(item.date)).length);
+  let skippedDueCount = $derived(dueWorkouts.filter((item) => !sessionDone(item.date) && sessions[item.date]?.skippedReason).length);
   let skippedDueForza = $derived(dueWorkouts.filter((item) => sessions[item.date]?.skippedReason === 'forza_maggiore').length);
   let skippedDueVacanza = $derived(dueWorkouts.filter((item) => sessions[item.date]?.skippedReason === 'vacanza').length);
   let skippedDuePigrizia = $derived(dueWorkouts.filter((item) => sessions[item.date]?.skippedReason === 'pigrizia').length);
@@ -133,7 +139,7 @@
   let completedProgramSessions = $derived(Object.values(sessions).filter((session) => session.completedAt && session.date >= startDate && session.date <= todayKey));
   let totalCompletedSets = $derived(completedProgramSessions.reduce((total, session) => total + Object.values(session.logs).flat().filter((set) => set.completed).length, 0));
   let totalCardioMinutes = $derived(completedProgramSessions.reduce((total, session) => total + (session.cardioMinutes ?? 0), 0));
-  let totalTrainingMinutes = $derived(completedProgramSessions.reduce((total, session) => total + (session.durationMinutes ?? 0), 0));
+  let totalTrainingMinutes = $derived(Math.round(data.stretches.reduce((sum:number, row:{seconds:number}) => sum + row.seconds, 0) / 60) + completedProgramSessions.reduce((total, session) => total + (session.durationMinutes ?? 0), 0));
   let completedActivities = $derived(Object.values(activities).filter((activity) => activity.completedAt && activity.date >= activityTrackingStart() && activity.date <= todayKey));
   let completedRuns = $derived(completedActivities.filter((activity) => activity.type === 'run'));
   let completedWingChun = $derived(completedActivities.filter((activity) => activity.type === 'wing_chun').length);
@@ -228,9 +234,9 @@
       const workout = plan.find((item) => item.date === date);
       const items: WeekItem[] = [];
       if (workout) {
-        const completed = Boolean(sessions[date]?.completedAt);
+        const completed = sessionDone(date);
         const skipped = !completed && Boolean(sessions[date]?.skippedReason);
-        items.push({ kind: 'workout', type: workout.type, label: `Palestra ${workout.type}`, completed, future, missed: !completed && !skipped && date < todayKey, skipped, skipReason: sessions[date]?.skippedReason ?? null });
+        items.push({ kind: 'workout', type: workout.type, label: stretching(date) ? "Stretching" : `Palestra ${workout.type}`, completed, future, missed: !completed && !skipped && date < todayKey, skipped, skipReason: sessions[date]?.skippedReason ?? null });
       }
       for (const type of supplementalTypesForDate(date)) {
         const completed = Boolean(activities[activityKey(date, type)]?.completedAt);
@@ -926,7 +932,7 @@
         const markers: ContributionMarker[] = [];
         if (workout) {
           const skippedReason = sessions[date]?.skippedReason ?? null;
-          markers.push({ label: workout.type, name: `Palestra ${workout.type}`, status: markerStatus(Boolean(sessions[date]?.completedAt), Boolean(skippedReason)), detail: skippedReason ? skipReasonLabel(skippedReason) : undefined });
+          markers.push({ label: stretching(date) ? "S" : workout.type, name: stretching(date) ? "Stretching" : `Palestra ${workout.type}`, status: markerStatus(sessionDone(date), Boolean(skippedReason)), detail: skippedReason ? skipReasonLabel(skippedReason) : undefined });
         }
         for (const type of supplementalTypesForDate(date)) {
           const skippedReason = activities[activityKey(date, type)]?.skippedReason ?? null;
@@ -1016,14 +1022,23 @@
   {#if tab === 'home'}
     <main class="space-y-5 px-5">
       <section class="pt-3">
-        <p class="eyebrow">{todayKey >= orsoStart && todayKey < orsoEnd ? 'Progetto Orso · Ticinallo 2028' : 'Il tuo percorso · mese ' + currentMonth}</p>
-        <h1 class="mt-2 max-w-sm text-[2.6rem] font-extrabold leading-[0.98] tracking-[-0.065em]">{todayKey >= orsoStart && todayKey < orsoEnd ? 'Forza e resistenza' : 'Costanza, non perfezione.'}</h1>
+        <p class="eyebrow">{january ? 'Mobilità · gennaio 2027' : todayKey >= orsoStart && todayKey < orsoEnd ? 'Progetto Orso · Ticinallo 2028' : 'Il tuo percorso · mese ' + currentMonth}</p>
+        <h1 class="mt-2 max-w-sm text-[2.6rem] font-extrabold leading-[0.98] tracking-[-0.065em]">{january ? 'Stretching globale' : todayKey >= orsoStart && todayKey < orsoEnd ? 'Forza e resistenza' : 'Costanza, non perfezione.'}</h1>
         <div class="mt-5 h-2 overflow-hidden rounded-full bg-black/[0.06]">
-          <div class="h-full rounded-full bg-moss transition-all" style={`width: ${progressPercent}%`}></div>
+          <div class="h-full rounded-full bg-moss transition-all" style={`width: ${january ? stretchDates.size * 100 / Math.max(1,stretchCount) : progressPercent}%`}></div>
         </div>
-        <div class="mt-2 flex justify-between text-xs font-medium text-muted"><span>{completedDueCount} su {dueWorkouts.length} sedute previste finora</span><span>{progressPercent}%</span></div>
+        <div class="mt-2 flex justify-between text-xs font-medium text-muted">{#if january}<span>{stretchDates.size} su {stretchCount} sedute di gennaio</span><span>Mar · Gio · Sab</span>{:else}<span>{completedDueCount} su {dueWorkouts.length} sedute previste finora</span><span>{progressPercent}%</span>{/if}</div>
       </section>
 
+      {#if january}
+        {@const next = plan.find(p => p.date >= todayKey && stretching(p.date) && !sessionDone(p.date))}
+        {#if next}
+          <a class="flex items-center gap-4 rounded-3xl bg-ink p-5 text-white" href={`/sedute/${next.date}`}>
+            <Wind class="text-lime" size={32}/><div class="flex-1"><strong>{next.date === todayKey ? 'Apri la seduta' : formatDate(next.date)}</strong>
+            <p class="text-sm text-lime">60 min · Tutto il corpo</p></div><ChevronRight/>
+          </a>
+        {/if}
+      {/if}
       <section class="card overflow-hidden">
         <div class="p-5 pb-4">
           <div class="flex items-start justify-between gap-4">
@@ -1066,20 +1081,20 @@
     <main class="px-5">
       <p class="eyebrow pt-3">Programma completo</p>
       <h1 class="mt-2 text-4xl font-extrabold tracking-[-0.06em]">Calendario</h1>
-      <p class="mt-2 text-sm leading-6 text-muted">Palestra: mar A · gio B · sab C<br />Corsa: lun · mer · ven · Wing Chun: lun · mer dalla seconda settimana</p>
+      <p class="mt-2 text-sm leading-6 text-muted">Mar · gio · sab — stretching a gennaio, pesi da febbraio<br />Corsa: lun · mer · ven · Wing Chun: lun · mer dalla seconda settimana</p>
 
       {#if plan.some(item => orsoDate(item.date, item.type))}
-        <button class="mt-4 rounded-xl bg-ink px-4 py-3 text-sm font-bold text-white" onclick={() => document.getElementById('orso-plan')?.scrollIntoView()}>Progetto Orso · gennaio–marzo 2027 ↓</button>
+        <button class="mt-4 rounded-xl bg-ink px-4 py-3 text-sm font-bold text-white" onclick={() => document.getElementById('orso-plan')?.scrollIntoView()}>Stretching e Progetto Orso · 2027 ↓</button>
       {/if}
       <div class="mt-7 space-y-3">
         {#each plan as item, index}
-          {@const complete = Boolean(sessions[item.date]?.completedAt)}
+          {@const complete = Boolean(sessionDone(item.date))}
           {@const skippedReason = sessions[item.date]?.skippedReason ?? null}
           {@const past = item.date < todayKey}
           {@const month = monthNumber(startDate, item.date)}
           {#if orsoDate(item.date, item.type)}
             {#if !index || plan[index - 1].date.slice(0,7) !== item.date.slice(0,7)}
-              <h2 id={!index || plan[index-1].date < orsoStart ? 'orso-plan' : undefined} class="eyebrow scroll-mt-5 pt-5">Progetto Orso · {['Gennaio','Febbraio','Marzo'][Number(item.date.slice(5,7)) - 1]} 2027</h2>
+              <h2 id={!index || plan[index-1].date < orsoStart ? 'orso-plan' : undefined} class="eyebrow scroll-mt-5 pt-5">{item.date.startsWith('2027-01') ? 'Stretching' : 'Progetto Orso'} · {['Gennaio','Febbraio','Marzo'][Number(item.date.slice(5,7)) - 1]} 2027</h2>
             {/if}
           {:else if index === 0 || monthNumber(startDate, plan[index - 1].date) !== month}
             <div class="flex items-center gap-3 pb-1 pt-5 first:pt-0">
@@ -1088,9 +1103,9 @@
           {/if}
           <button class="card flex w-full items-center gap-4 p-4 text-left transition active:scale-[0.99] {past && !complete ? 'opacity-55' : ''}" onclick={() => openWorkout(item.date, item.type)}>
             <span class="grid h-12 w-12 shrink-0 place-items-center rounded-2xl {complete ? 'bg-moss text-white' : 'bg-cream'}">
-              {#if complete}<LockKeyhole size={19} />{:else}<span class="font-extrabold">{item.type}</span>{/if}
+              {#if complete}<LockKeyhole size={19} />{:else}<span class="font-extrabold">{stretching(item.date) ? 'S' : item.type}</span>{/if}
             </span>
-            <span class="min-w-0 flex-1"><span class="block capitalize font-bold">{formatDate(item.date, true)}</span><span class="mt-0.5 block truncate text-xs text-muted">{workoutDetails(item.date, item.type, sessions[item.date]).focus}</span><span class="mt-0.5 block text-[0.62rem] font-bold uppercase tracking-wider {complete ? 'text-moss' : skippedReason ? 'text-muted' : past ? 'text-amber-700' : 'text-muted'}">{complete ? 'Completata' : skippedReason ? `Saltata · ${skipReasonLabel(skippedReason)}` : past ? 'Da recuperare' : 'Prevista'}</span></span>
+            <span class="min-w-0 flex-1"><span class="block capitalize font-bold">{formatDate(item.date, true)}</span><span class="mt-0.5 block truncate text-xs text-muted">{stretching(item.date) ? 'Stretching globale · 60 min' : workoutDetails(item.date, item.type, sessions[item.date]).focus}</span><span class="mt-0.5 block text-[0.62rem] font-bold uppercase tracking-wider {complete ? 'text-moss' : skippedReason ? 'text-muted' : past ? 'text-amber-700' : 'text-muted'}">{complete ? 'Completata' : skippedReason ? `Saltata · ${skipReasonLabel(skippedReason)}` : past ? 'Da recuperare' : 'Prevista'}</span></span>
             <ChevronRight size={19} class="text-muted" />
           </button>
         {/each}
@@ -1100,6 +1115,24 @@
     <main class="px-5">
       <p class="eyebrow pt-3">Il lavoro fatto</p>
       <h1 class="mt-2 text-4xl font-extrabold tracking-[-0.06em]">Progressi</h1>
+      <section class="card mt-6 p-5">
+        <h2 class="text-xl font-bold">Stretching globale</h2>
+        <p class="mt-1 text-sm text-muted">{data.stretches.length} sedute · Rigidità prima e dopo</p>
+        {#if data.stretches.some((s:{measurements:number[]}) => s.measurements.some(n => n != null))}
+          <details class="my-4 text-sm">
+            <summary class="font-bold">Misure di mobilità in cm</summary>
+            {#each tests as test,i}
+              <p class="mt-3 font-semibold">{test}</p>
+              {#each data.stretches as row}
+                {#if row.measurements[i] != null}<span class="mr-3 inline-block">{row.date.slice(8)}/01 · {row.measurements[i]} cm</span>{/if}
+              {/each}
+            {/each}
+          </details>
+        {/if}
+        {#each data.stretches as entry}
+          <a class="mt-3 flex justify-between border-t pt-3 text-sm" href={`/sedute/${entry.date}`}><strong>{formatDate(entry.date)}</strong>{clock(entry.seconds)} <span>{entry.ratings[0] || '–'} → {entry.ratings[3] || '–'}</span><ChevronRight size={18}/></a>
+        {/each}
+      </section>
       <OrsoProgress sessions={Object.values(sessions)} />
 
       <section class="card mt-7 p-6">

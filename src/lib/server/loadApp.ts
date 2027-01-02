@@ -27,7 +27,11 @@ export async function loadAppData() {
       skipped_reason, skipped_at::text
       FROM activity_logs ORDER BY activity_date, activity_type`);
 
+  const stretches = await query<{ date: string; seconds: number; skipped_steps: number; measurements: (number|null)[]; ratings: number[] }>(
+    "SELECT to_char(workout_date, 'YYYY-MM-DD') AS date, seconds, skipped_steps, measurements, ratings FROM stretch_sessions ORDER BY workout_date DESC"
+  );
   return {
+    stretches: stretches.rows,
     startDate: settings.rows[0]?.start_date,
     sessions: sessions.rows,
     logs: logs.rows,

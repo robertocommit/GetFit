@@ -46,3 +46,9 @@ La registrazione usa direttamente i campi di carico, ripetizioni e serie. I pann
 La migrazione additiva `008_november_program.sql` aggiunge `training_context`, `hold_seconds` e `side`. È stata applicata allo schema personale `a40e42` il 2 novembre 2026 in una transazione, verificando che i checksum dei campi preesistenti di sedute, serie e attività rimanessero identici. Non serve una nuova migrazione per rimuovere i pannelli. Stormkit registra la migrazione nel deploy che include il file; rieseguire la 008 è sicuro grazie a `IF NOT EXISTS`.
 
 Verifica: `npm run check`, `npm test`, `npm run build`.
+
+## Stretching globale · gennaio 2027
+
+Le sedute di martedì, giovedì e sabato usano la sequenza di `src/lib/stretch.ts` per tutto gennaio. Le registrazioni dei pesi già iniziate hanno precedenza. Da febbraio torna la scheda Orso. La migrazione 010 aggiunge una tabella separata per i risultati, senza modificare i carichi o le schede esistenti.
+
+Il timer dura 60 minuti incluse le transizioni. I comandi ±5 s, precedente e salta modificano la durata effettiva. Se la pagina passa in secondo piano la seduta va in pausa. La bozza resta sul dispositivo fino al salvataggio. I punteggi facoltativi usano zero per i valori omessi, le misure in centimetri usano null.
