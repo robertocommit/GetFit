@@ -26,3 +26,16 @@ test('January only, including Saturday 2nd', () => {
   for (const day of ['02','05','07','30']) assert.ok(stretchDay('2027-01-' + day));
   for (const date of ['2026-12-31','2027-01-03','2027-01-04','2027-01-06','2027-01-32','2027-02-02']) assert.ok(!stretchDay(date));
 });
+
+import { exercises, sequence, preparationTime, afterExercise } from '../src/lib/stretch.ts';
+test('preview covers each interval exactly once, including alternating sides', () => {
+  assert.deepEqual(exercises.flatMap(e => e.parts), steps);
+  assert.equal(preparationTime, 58*15);
+  assert.equal(exercises.reduce((sum,e) => sum + e.seconds,0), total);
+  assert.equal(exercises[0].dose,'5 min');
+  assert.equal(sequence[3].items[1].dose,'2 × 30 s per lato');
+  assert.equal(sequence[3].items[1].seconds,180);
+  for (const [i,e] of exercises.entries()) {
+    for (const s of e.parts) assert.equal(steps[afterExercise(steps.indexOf(s))],exercises[i+1]?.parts[0]);
+  }
+});

@@ -2,7 +2,8 @@
   import { onMount } from 'svelte';
   import { enhance } from '$app/forms';
   import { ChevronLeft, Volume2, VolumeX, Play, Pause, SkipForward, SkipBack, Check } from '@lucide/svelte';
-  import { blocks, routine, steps, total, clock, tests } from '$lib/stretch';
+  import { blocks, steps, total, clock, tests, exercises, sequence, afterExercise, durationLabel } from '$lib/stretch';
+  import StretchPlan from './StretchPlan.svelte';
   import StretchPose from './StretchPose.svelte';
 
   let { date, saved, invalid }: { date:string; saved?:{seconds:number;ratings:number[];skipped_steps:number}; invalid:boolean } = $props();
@@ -24,7 +25,21 @@
   let wake: WakeLockSentinel | undefined;
   let last = 0;
   let step = $derived(steps[index]);
-  let next = $derived(steps.slice(index+1).find(s => !s.preparing));
+  let next = $derived(steps[index+1]);
+  let position = $derived(exercises.findIndex(e => e.name === step?.name));
+  let exercise = $derived(exercises[position]);
+  function preview() {
+    enableAudio();
+    sound = !!audio;
+    bell([440,660]);
+  }
+  function skipExercise() {
+    const end = afterExercise(index);
+    skipped += end-index;
+    index = end;
+    offset = 0;
+    signal();
+  }
   let remaining = $derived(step ? Math.ceil(step.duration - offset) : 0);
 
   function store() {
@@ -154,9 +169,17 @@
     </div>
   {:else if !started}
     <h1>Stretching globale</h1>
-    <p class="mt-2 text-moss">60 min, pause incluse · 7 fasi</p>
-    <div class="my-4 h-40 rounded-3xl bg-lime/30 p-3"><StretchPose pose="bend"/></div>
-    <p>Prepara tappetino, bastone ed elastico. Muoviti con controllo, senza molleggiare. Se senti dolore, fermati. Mantieni il collo comodo.</p>
+    <p class="mt-2 font-semibold text-moss">{durationLabel(total)}, pause incluse · {sequence.length} fasi</p>
+    <div class="my-4 flex items-center rounded-3xl bg-lime/30 px-4 py-3">
+      <div class="w-1/2">
+        <p class="text-sm font-semibold text-moss">Per iniziare</p>
+        <p class="mt-1 text-3xl font-extrabold tracking-tight">{durationLabel(exercises[0].work)}</p>
+        <p class="font-bold leading-tight">{exercises[0].name}</p>
+      </div>
+      <div class="h-32 w-1/2"><StretchPose pose="walk"/></div>
+    </div>
+    <p class="mb-2 font-semibold">Tappetino, bastone ed elastico leggero.</p>
+    <p class="text-sm leading-5">Cerca una tensione comoda. Respira senza molleggiare e tieni il collo rilassato. Se senti dolore, fermati. In pausa puoi saltare tutto l’esercizio.</p>
     {#if !future}
       <details class="my-4"><summary>Come stai prima? · Facoltativo</summary>{@render scores(0)}</details>
       <button class="primary" onclick={play}><Play size={19}/> Inizia la seduta</button>
@@ -164,29 +187,25 @@
     {:else}
       <p class="my-4 font-bold">Anteprima · Potrai iniziare il giorno della seduta.</p>
     {/if}
-    <h2 class="mb-3 mt-7 text-xl font-bold">La sequenza</h2>
-    {#each routine as moves,i}
-      <details class="border-t py-3">
-        <summary>{blocks[i]} · {steps.filter(s => s.block === i).reduce((sum,s) => sum+s.duration,0)/60} min</summary>
-        {#each moves as move}
-          <div class="mt-4 flex items-center gap-3">
-            <div class="h-20 w-24 shrink-0"><StretchPose pose={move.pose}/></div>
-            <div><strong>{move.name}</strong><p class="text-sm">{move.cue}</p></div>
-          </div>
-        {/each}
-      </details>
-    {/each}
+    <StretchPlan {preview} {future}/>
   {:else if step}
-    <div class="flex justify-between text-sm font-bold"><span>{step.block+1} / 7 · {blocks[step.block]}</span><span>{clock(elapsed)} trascorsi</span></div>
-    <progress class="my-2 h-2 w-full accent-moss" value={step.start+Math.max(0,offset)} max={total}></progress>
+    <div class="flex justify-between gap-2 text-sm font-bold"><span>{position+1}/{exercises.length} · {blocks[step.block]}</span><span class="tabular-nums">{clock(Math.ceil(total-step.start-offset))} rimasti</span></div>
+    <div class="my-2 flex h-2 gap-1" aria-hidden="true">
+      {#each sequence as phase}
+        <div class="overflow-hidden rounded-full bg-black/10" style:flex-grow={phase.seconds}>
+          <div class="h-full bg-moss" style:width={Math.min(100, Math.max(0, (step.start+Math.max(0,offset)-phase.start)/phase.seconds*100))+'%'}></div>
+        </div>
+      {/each}
+    </div>
     <section class="text-center">
-      <div class="my-2 h-[24svh] max-h-60 rounded-3xl bg-lime/30 p-3"><StretchPose pose={step.pose}/></div>
+      <div class="my-2 h-[21svh] max-h-60 rounded-3xl p-3 {step.preparing ? 'bg-[#ffedcf]' : 'bg-lime/30'}"><StretchPose pose={step.pose}/></div>
       <div class="mt-4 font-bold text-moss" aria-live="polite">
-        {!running ? 'In pausa' : step.preparing ? 'Preparati' : step.block === 6 ? 'Respira' : step.hold ? 'Mantieni' : 'In movimento'}
-        {step.side ? ' · Lato ' + step.side.toLowerCase() : ''} · {step.set}/{step.sets}
+        {!running ? 'In pausa' : step.preparing ? (step.side && step.set > 1 ? 'Cambia lato' : 'Preparati') : step.block === 6 ? 'Respira' : step.hold ? 'Mantieni' : 'In movimento'}
+        {step.side ? ' · Lato ' + step.side.toLowerCase() : ''}{#if step.sets > 1} · {step.set}/{step.sets}{/if}
       </div>
       <h2 class="mt-1 text-2xl font-extrabold tracking-tight">{step.name}</h2>
       <p class="my-2 text-[clamp(3rem,10svh,5rem)] font-extrabold leading-none tracking-tight tabular-nums">{clock(remaining)}</p>
+      <p class="mb-2 text-sm font-bold text-moss">{step.preparing ? 'Poi ' + durationLabel(exercise.work) + ' di lavoro' : exercise.dose + ' · ' + durationLabel(exercise.seconds) + ' totali'}</p>
       <p class="mx-auto min-h-16 max-w-sm text-[15px] leading-5">{step.cue}</p>
       <div class="my-4 flex items-center justify-evenly">
         <button class="icon-button text-sm" disabled={remaining <= 5} onclick={() => adjust(-5)}>−5 s</button>
@@ -195,8 +214,14 @@
         <button class="icon-button" aria-label="Salta intervallo" onclick={() => jump(1)}><SkipForward/></button>
         <button class="icon-button text-sm" disabled={offset < -25} onclick={() => adjust(5)}>+5 s</button>
       </div>
-      <p class="text-sm text-moss">{next ? 'Segue · ' + next.name + ' ' + next.side : 'Ultimo intervallo'}</p>
+      <div class="rounded-2xl bg-white px-4 py-3 text-left">
+        <p class="flex justify-between gap-2 text-xs font-semibold text-moss"><span>{next ? (next.preparing ? 'Cambio · 15 s' : 'Tra poco') : 'Ultimo intervallo'}</span><span>{clock(elapsed)} trascorsi</span></p>
+        {#if next}
+          <p class="mt-1 text-sm font-bold">{next.name}{next.side ? ' · ' + next.side.toLowerCase() : ''} · {durationLabel(next.preparing ? steps[index+2].duration : next.duration)}</p>
+        {/if}
+      </div>
       {#if !running}
+        <button class="mt-3 w-full rounded-2xl border border-moss py-3 font-bold text-moss" onclick={skipExercise}>Salta tutto l’esercizio</button>
         <button class="mt-6 underline" onclick={() => {
           if (confirm('Eliminare questa bozza e ricominciare?')) {
             localStorage.removeItem(key);
@@ -250,6 +275,7 @@
   {/each}
 {/snippet}
 <style lang="postcss">
+  @media (max-height: 720px) { section > div:first-child { height: 15svh; } }
   h1 { @apply text-4xl font-extrabold tracking-tight; }
   summary { @apply cursor-pointer py-1 font-bold; }
   .primary { @apply flex w-full items-center justify-center gap-3 rounded-2xl bg-ink p-4 font-bold text-lime; }

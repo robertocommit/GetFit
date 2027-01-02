@@ -69,3 +69,29 @@ export function clock(seconds: number) {
 }
 
 export const tests = ['Dita – pavimento', 'Distanza tra le mani sul bastone', 'Farfalla · ginocchio destro – pavimento', 'Farfalla · ginocchio sinistro – pavimento', 'Caviglia destra · punta – muro', 'Caviglia sinistra · punta – muro'];
+
+// The preview and the player share the same intervals, including preparation.
+export function durationLabel(seconds: number) {
+  const minutes = Math.floor(seconds / 60);
+  return [minutes && minutes + ' min', seconds % 60 && seconds % 60 + ' s'].filter(Boolean).join(' ');
+}
+
+export const sequence = routine.map((moves, block) => {
+  const intervals = steps.filter(s => s.block === block);
+  const items = moves.map(move => {
+    const parts = intervals.filter(s => s.name === move.name);
+    const work = parts.find(s => !s.preparing)!.duration;
+    const prep = parts.find(s => s.preparing)?.duration ?? 0;
+    const repeats = move.bilateral ? move.sets / 2 : move.sets;
+    const dose = (repeats > 1 ? repeats + ' × ' : '') + durationLabel(work) + (move.bilateral ? ' per lato' : '');
+    return { ...move, dose, parts, work, prep, start: parts[0].start, seconds: (work + prep) * move.sets };
+  });
+  return { title: blocks[block], items, start: intervals[0].start, seconds: intervals.reduce((n,s) => n+s.duration,0) };
+});
+export const exercises = sequence.flatMap(group => group.items);
+export const preparationTime = steps.reduce((n,s) => n+(s.preparing ? s.duration : 0),0);
+
+export function afterExercise(index: number) {
+  const end = steps.findIndex((s,i) => i > index && s.name !== steps[index].name);
+  return end < 0 ? steps.length : end;
+}
